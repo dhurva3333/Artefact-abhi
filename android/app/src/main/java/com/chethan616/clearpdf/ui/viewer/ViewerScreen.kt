@@ -302,6 +302,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                 vm.readAloud?.let { drawReadAloud(doc, it) }
                 drawSearchHits(doc)
                 drawSelection(doc)
+                drawInspectorSelection(doc)
                 drawLinkFlash(doc)
             },
         )
@@ -541,6 +542,7 @@ fun ViewerScreen(vm: AppViewModel, doc: OpenDocument) {
                 ViewerSheet.SlideNotes -> SlideNotesSheet(vm, doc)
                 ViewerSheet.Info -> DocumentInfoSheet(vm, doc)
                 ViewerSheet.Signatures -> SignaturesSheet(vm, doc)
+                ViewerSheet.Inspector -> InspectorSheet(vm, doc)
                 ViewerSheet.None -> Unit
             }
         }
@@ -741,6 +743,27 @@ private fun noteBubble(cx: Float, cy: Float, w: Float): androidx.compose.ui.grap
     val round = androidx.compose.ui.geometry.CornerRadius(w / 2f)
     val tight = androidx.compose.ui.geometry.CornerRadius(w * 0.21f)
     return androidx.compose.ui.graphics.Path().apply { addRoundRect(androidx.compose.ui.geometry.RoundRect(l, t, l + w, t + w, round, round, tight, round)) }
+}
+
+/** The inspector's selected element, using the same page-to-screen transform as every other overlay. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawInspectorSelection(doc: OpenDocument) {
+    val selected = doc.inspectorSelection ?: return
+    if (selected.page !in doc.viewer.visiblePages()) return
+    val r = selected.rect
+    if (r.size < 4) return
+    val a = doc.viewer.pageToScreen(selected.page, r[0], r[1])
+    val b = doc.viewer.pageToScreen(selected.page, r[2], r[3])
+    val left = minOf(a.x, b.x)
+    val top = minOf(a.y, b.y)
+    val width = kotlin.math.abs(b.x - a.x).coerceAtLeast(1f)
+    val height = kotlin.math.abs(b.y - a.y).coerceAtLeast(1f)
+    drawRect(Color(0x33448AFF), topLeft = Offset(left, top), size = Size(width, height))
+    drawRect(
+        Color(0xFF448AFF),
+        topLeft = Offset(left, top),
+        size = Size(width, height),
+        style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2f * density),
+    )
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLinkFlash(doc: OpenDocument) {
