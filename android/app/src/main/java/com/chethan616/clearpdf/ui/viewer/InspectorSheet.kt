@@ -90,6 +90,14 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
         } else if (!loaded) {
             Text("Reading page elements…", color = clear.inkSoft, modifier = Modifier.padding(22.dp))
         } else {
+            doc.inspectorErrors[page]?.let { error ->
+                Text(
+                    "Some page elements could not be inspected. $error",
+                    style = ClearType.Caption,
+                    color = Candy.Sky,
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
+                )
+            }
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -137,7 +145,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                         )
                     }
                 }
-                if (paragraphs.isEmpty() && images.isEmpty()) {
+                if (paragraphs.isEmpty() && images.isEmpty() && doc.inspectorErrors[page] == null) {
                     item {
                         Text(
                             "No text or image objects were found on this page.",
