@@ -120,6 +120,7 @@ fun MoreSheet(
         if (doc.info.attachments > 0u) add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sheet_attachments), LucideIcons.Paperclip, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Attachments })
         if (!doc.isOffice) {
             if (doc.info.allowsCopying) add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.export_highlights), LucideIcons.FileText, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.ExportHighlights })
+            add(com.chethan616.clearpdf.ui.glass.GlassMenuItem("Inspect page", LucideIcons.FileText, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Inspector })
             add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sheet_comment_list), LucideIcons.MessagesSquare, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Comments })
             add(com.chethan616.clearpdf.ui.glass.GlassMenuItem(stringResource(R.string.sign_signatures), LucideIcons.ShieldCheck, section = page, trail = MenuTrail.Chevron) { ctl.sheet = ViewerSheet.Signatures })
         }
