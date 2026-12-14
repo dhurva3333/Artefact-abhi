@@ -46,6 +46,12 @@ The fork is 44 commits behind `storytold/pdfcraft` at the comparison baseline, b
 
 No bulk merge or cherry-pick is approved by this plan. First compare each candidate against Artefact's corresponding implementation and dependency/API differences; port only changes that apply cleanly and add regression tests.
 
+## First implementation landed on the integration branch
+
+The initial Android slice adds a read-only Page Inspector to the existing More sheet. It currently lists text paragraphs from `text_paragraphs` and raster images/grouped Form artwork from `page_images`, and selecting a visible item closes the sheet, scrolls to its page region and draws a selection outline in the existing page overlay.
+
+The first slice uses page-local type/ordinal identifiers (for example, text paragraph 3 or image 2), not permanent COS object IDs. The inventory and selection are invalidated when the document generation changes. It does not yet expose vector paths, raw content-stream operators, nested Form descendants, or new edit actions. Those remain follow-up work and must be added through the existing Rust engine/history/save path.
+
 ## Implementation sequence
 
 1. Map the existing Artefact Compose viewer and its state/events to the existing Rust inspection APIs.
