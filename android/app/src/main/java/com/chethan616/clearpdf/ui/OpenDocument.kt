@@ -9,6 +9,8 @@ import com.chethan616.clearpdf.core.DocumentInfo
 import com.chethan616.clearpdf.core.DocumentKind
 import com.chethan616.clearpdf.engine.Engine
 import com.chethan616.clearpdf.ui.viewer.LinkFlash
+import com.chethan616.clearpdf.ui.viewer.InspectorImage
+import com.chethan616.clearpdf.ui.viewer.InspectorSelection
 import com.chethan616.clearpdf.ui.viewer.PageImages
 import com.chethan616.clearpdf.ui.viewer.PageSize
 import com.chethan616.clearpdf.ui.viewer.SearchState
@@ -51,6 +53,12 @@ class OpenDocument(
     /** Each page's paragraphs (0-based page), read when Edit PDF shows the page. */
     val paragraphs = androidx.compose.runtime.mutableStateMapOf<Int, List<com.chethan616.clearpdf.ui.viewer.Paragraph>>()
     internal var paragraphsGen = -1L
+
+    /** Raster images and grouped Form artwork on each page, loaded on demand by the inspector. */
+    val inspectorImages = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorImage>>()
+
+    /** The read-only inspector's current page-element selection, drawn over the page. */
+    var inspectorSelection by mutableStateOf<InspectorSelection?>(null)
 
     var readingMode by mutableStateOf(false)
     var readingTextSize by androidx.compose.runtime.mutableFloatStateOf(17f)
@@ -108,9 +116,14 @@ class OpenDocument(
 
     /** The engine's view of the document changed (an edit, undo, save): refresh what follows from it. */
     fun update(newInfo: DocumentInfo) {
+        val contentChanged = newInfo.generation != info.generation
         val pagesChanged = newInfo.pages.size != info.pages.size ||
             newInfo.pages.zip(info.pages).any { (a, b) -> a.width != b.width || a.height != b.height }
         info = newInfo
+        if (contentChanged) {
+            inspectorImages.clear()
+            inspectorSelection = null
+        }
         if (pagesChanged) viewer.pages = newInfo.pages.map { PageSize(it.width, it.height) }
         selection.clear()
     }
