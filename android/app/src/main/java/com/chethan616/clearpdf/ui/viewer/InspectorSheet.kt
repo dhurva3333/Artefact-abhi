@@ -17,6 +17,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,8 +67,10 @@ data class InspectorSelection(
 fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
     val ctl = doc.controller
     val page = doc.viewer.currentPage.coerceIn(0, (doc.pageCount - 1).coerceAtLeast(0))
+    var loaded by remember(doc, page, doc.info.generation) { mutableStateOf(false) }
     LaunchedEffect(doc, page, doc.info.generation) {
         vm.loadInspectorPage(doc, page)
+        loaded = true
     }
 
     val paragraphs = doc.paragraphs[page].orEmpty()
@@ -81,6 +87,8 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
         )
         if (doc.isOffice) {
             Text("The PDF inspector is available for PDF documents.", color = clear.inkSoft, modifier = Modifier.padding(22.dp))
+        } else if (!loaded) {
+            Text("Reading page elements…", color = clear.inkSoft, modifier = Modifier.padding(22.dp))
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
