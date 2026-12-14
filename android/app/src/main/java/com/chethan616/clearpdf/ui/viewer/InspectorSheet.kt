@@ -115,7 +115,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                         }
                         InspectorRow(
                             icon = LucideIcons.Images,
-                            title = image.resourceName?.let { "${image.kind.replaceFirstChar(Char::uppercase)} · $it" }
+                            title = image.resourceName?.let { "${image.kind.replaceFirstChar { it.uppercase() }} · $it" }
                                 ?: "${image.kind.replaceFirstChar(Char::uppercase)} #${image.number}",
                             detail = detail,
                             selected = isSelected,
