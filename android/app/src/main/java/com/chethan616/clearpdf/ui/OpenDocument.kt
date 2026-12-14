@@ -57,6 +57,9 @@ class OpenDocument(
     /** Raster images and grouped Form artwork on each page, loaded on demand by the inspector. */
     val inspectorImages = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorImage>>()
 
+    /** Per-page inventory errors, so a failed engine call is not presented as an empty page. */
+    val inspectorErrors = androidx.compose.runtime.mutableStateMapOf<Int, String>()
+
     /** The read-only inspector's current page-element selection, drawn over the page. */
     var inspectorSelection by mutableStateOf<InspectorSelection?>(null)
 
@@ -122,6 +125,7 @@ class OpenDocument(
         info = newInfo
         if (contentChanged) {
             inspectorImages.clear()
+            inspectorErrors.clear()
             inspectorSelection = null
         }
         if (pagesChanged) viewer.pages = newInfo.pages.map { PageSize(it.width, it.height) }
