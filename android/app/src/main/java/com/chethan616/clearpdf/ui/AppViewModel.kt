@@ -2045,6 +2045,42 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     var editSelection by mutableStateOf<com.chethan616.clearpdf.ui.viewer.Paragraph?>(null)
     var editing by mutableStateOf<com.chethan616.clearpdf.ui.viewer.Paragraph?>(null)
 
+    /**
+     * Load the current page's read-only inventory for the Android inspector. Text paragraphs are
+     * reused from Edit PDF's existing parser path; images and grouped Form artwork come from the
+     * existing page_images engine tool. The inspector does not create a second PDF object model.
+     */
+    suspend fun loadInspectorPage(doc: OpenDocument, page: Int) {
+        val eng = engine ?: return
+        if (page !in 0 until doc.pageCount || doc.isOffice) return
+        loadParagraphs(doc, page)
+        if (doc.inspectorImages.containsKey(page)) return
+        val generation = doc.info.generation.toLong()
+        val result = runCatching {
+            eng.tool("page_images", mapOf("doc" to doc.id, "page" to page + 1))
+        }.getOrNull() ?: return
+        if (document !== doc || doc.info.generation.toLong() != generation) return
+        val arr = result.optJSONArray("images") ?: org.json.JSONArray()
+        doc.inspectorImages[page] = (0 until arr.length()).mapNotNull { index ->
+            val item = arr.optJSONObject(index) ?: return@mapNotNull null
+            val rectJson = item.optJSONArray("rect") ?: return@mapNotNull null
+            val visibleJson = item.optJSONArray("visible_rect")
+            val rect = FloatArray(4) { k -> rectJson.optDouble(k).toFloat() }
+            val visible = visibleJson?.let { values -> FloatArray(4) { k -> values.optDouble(k).toFloat() } }
+            val pixels = item.optJSONArray("pixels")
+            InspectorImage(
+                page = page,
+                number = item.optInt("image", index + 1),
+                rect = rect,
+                visibleRect = visible,
+                kind = item.optString("kind", "image"),
+                pixelWidth = pixels?.optInt(0) ?: 0,
+                pixelHeight = pixels?.optInt(1) ?: 0,
+                resourceName = item.optString("name").takeIf { it.isNotBlank() && it != "null" },
+            )
+        }
+    }
+
     suspend fun loadParagraphs(doc: OpenDocument, page: Int) {
         val eng = engine ?: return
         if (doc.paragraphsGen != doc.info.generation.toLong()) {
