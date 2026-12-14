@@ -2068,7 +2068,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             val rect = FloatArray(4) { k -> rectJson.optDouble(k).toFloat() }
             val visible = visibleJson?.let { values -> FloatArray(4) { k -> values.optDouble(k).toFloat() } }
             val pixels = item.optJSONArray("pixels")
-            InspectorImage(
+            com.chethan616.clearpdf.ui.viewer.InspectorImage(
                 page = page,
                 number = item.optInt("image", index + 1),
                 rect = rect,
