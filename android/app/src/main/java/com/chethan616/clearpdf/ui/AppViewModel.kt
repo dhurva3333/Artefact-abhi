@@ -2053,32 +2053,48 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     suspend fun loadInspectorPage(doc: OpenDocument, page: Int) {
         val eng = engine ?: return
         if (page !in 0 until doc.pageCount || doc.isOffice) return
+        doc.inspectorErrors.remove(page)
         loadParagraphs(doc, page)
-        if (doc.inspectorImages.containsKey(page)) return
+        if (document !== doc) return
         val generation = doc.info.generation.toLong()
-        val result = runCatching {
-            eng.tool("page_images", mapOf("doc" to doc.id, "page" to page + 1))
-        }.getOrNull() ?: return
-        if (document !== doc || doc.info.generation.toLong() != generation) return
-        val arr = result.optJSONArray("images") ?: org.json.JSONArray()
-        doc.inspectorImages[page] = (0 until arr.length()).mapNotNull { index ->
-            val item = arr.optJSONObject(index) ?: return@mapNotNull null
-            val rectJson = item.optJSONArray("rect") ?: return@mapNotNull null
-            val visibleJson = item.optJSONArray("visible_rect")
-            val rect = FloatArray(4) { k -> rectJson.optDouble(k).toFloat() }
-            val visible = visibleJson?.let { values -> FloatArray(4) { k -> values.optDouble(k).toFloat() } }
-            val pixels = item.optJSONArray("pixels")
-            com.chethan616.clearpdf.ui.viewer.InspectorImage(
-                page = page,
-                number = item.optInt("image", index + 1),
-                rect = rect,
-                visibleRect = visible,
-                kind = item.optString("kind", "image"),
-                pixelWidth = pixels?.optInt(0) ?: 0,
-                pixelHeight = pixels?.optInt(1) ?: 0,
-                resourceName = item.optString("name").takeIf { it.isNotBlank() && it != "null" },
-            )
+        val errors = mutableListOf<String>()
+        if (!doc.paragraphs.containsKey(page)) errors += "Text inventory could not be loaded."
+        if (!doc.inspectorImages.containsKey(page)) {
+            val result = runCatching {
+                eng.tool("page_images", mapOf("doc" to doc.id, "page" to page + 1))
+            }.getOrNull()
+            if (document !== doc || doc.info.generation.toLong() != generation) return
+            if (result == null) {
+                errors += "Image inventory could not be loaded."
+            } else {
+                val arr = result.optJSONArray("images")
+                if (arr == null) {
+                    errors += "The image inventory returned an unexpected response."
+                } else {
+                    doc.inspectorImages[page] = (0 until arr.length()).mapNotNull { index ->
+                        val item = arr.optJSONObject(index) ?: return@mapNotNull null
+                        val rectJson = item.optJSONArray("rect") ?: return@mapNotNull null
+                        if (rectJson.length() < 4) return@mapNotNull null
+                        val visibleJson = item.optJSONArray("visible_rect")
+                        val rect = FloatArray(4) { k -> rectJson.optDouble(k).toFloat() }
+                        val visible = visibleJson?.takeIf { it.length() >= 4 }?.let { values -> FloatArray(4) { k -> values.optDouble(k).toFloat() } }
+                        val pixels = item.optJSONArray("pixels")
+                        com.chethan616.clearpdf.ui.viewer.InspectorImage(
+                            page = page,
+                            number = item.optInt("image", index + 1),
+                            rect = rect,
+                            visibleRect = visible,
+                            kind = item.optString("kind", "image"),
+                            pixelWidth = pixels?.optInt(0) ?: 0,
+                            pixelHeight = pixels?.optInt(1) ?: 0,
+                            resourceName = item.optString("name").takeIf { it.isNotBlank() && it != "null" },
+                        )
+                    }
+                }
+            }
         }
+        if (document !== doc || doc.info.generation.toLong() != generation) return
+        if (errors.isNotEmpty()) doc.inspectorErrors[page] = errors.joinToString(" ")
     }
 
     suspend fun loadParagraphs(doc: OpenDocument, page: Int) {
