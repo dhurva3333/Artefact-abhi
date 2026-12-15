@@ -2076,8 +2076,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                         val rectJson = item.optJSONArray("rect") ?: return@mapNotNull null
                         if (rectJson.length() < 4) return@mapNotNull null
                         val visibleJson = item.optJSONArray("visible_rect")
-                        val rect = FloatArray(4) { k -> rectJson.optDouble(k).toFloat() }
-                        val visible = visibleJson?.takeIf { it.length() >= 4 }?.let { values -> FloatArray(4) { k -> values.optDouble(k).toFloat() } }
+                        val rect = FloatArray(4) { k -> rectJson.optDouble(k, Double.NaN).toFloat() }
+                        if (!rect.isValidInspectorRect()) return@mapNotNull null
+                        val visible = visibleJson?.takeIf { it.length() >= 4 }?.let { values ->
+                            FloatArray(4) { k -> values.optDouble(k, Double.NaN).toFloat() }
+                        }?.takeIf { it.isValidInspectorRect() }
                         val pixels = item.optJSONArray("pixels")
                         com.chethan616.clearpdf.ui.viewer.InspectorImage(
                             page = page,
@@ -2096,6 +2099,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (document !== doc || doc.info.generation.toLong() != generation) return
         if (errors.isNotEmpty()) doc.inspectorErrors[page] = errors.joinToString(" ")
     }
+
+    private fun FloatArray.isValidInspectorRect(): Boolean =
+        size >= 4 && take(4).all { it.isFinite() } && this[2] > this[0] && this[3] > this[1]
 
     suspend fun loadParagraphs(doc: OpenDocument, page: Int) {
         val eng = engine ?: return
