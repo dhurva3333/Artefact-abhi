@@ -565,19 +565,35 @@ impl Automation {
                 let doc = self.doc(&a)?;
                 let info = &doc.info.pages[page];
                 let r = |x: f32| (x as f64 * 100.0).round() / 100.0;
-                let list: Vec<Value> = doc
-                    .page_images(page)
-                    .iter()
-                    .enumerate()
-                    .map(|(i, im)| {
-                        let (u, v) = (info.user_to_view(im.rect[0] as f32, im.rect[1] as f32), info.user_to_view(im.rect[2] as f32, im.rect[3] as f32));
-                        let visible = im.visible_rect.map(|rect| {
-                            let (u, v) = (info.user_to_view(rect[0] as f32, rect[1] as f32), info.user_to_view(rect[2] as f32, rect[3] as f32));
-                            [r(u[0].min(v[0])), r(u[1].min(v[1])), r(u[0].max(v[0])), r(u[1].max(v[1]))]
-                        });
-                        json!({ "visible_rect": visible, "image": i + 1, "rect": [r(u[0].min(v[0])), r(u[1].min(v[1])), r(u[0].max(v[0])), r(u[1].max(v[1]))], "pixels": [im.width, im.height], "name": im.name, "kind": if im.is_form { "form" } else { "image" } })
+                let images = doc.page_images(page);
+                let metadata = doc.page_images_metadata(page);
+                let list: Vec<Value> = images.iter().enumerate().map(|(i, im)| {
+                    let (u, v) = (info.user_to_view(im.rect[0] as f32, im.rect[1] as f32), info.user_to_view(im.rect[2] as f32, im.rect[3] as f32));
+                    let visible = im.visible_rect.map(|rect| {
+                        let (u, v) = (info.user_to_view(rect[0] as f32, rect[1] as f32), info.user_to_view(rect[2] as f32, rect[3] as f32));
+                        [r(u[0].min(v[0])), r(u[1].min(v[1])), r(u[0].max(v[0])), r(u[1].max(v[1]))]
+                    });
+                    let details = metadata.get(i).and_then(|item| item.as_ref());
+                    json!({
+                        "visible_rect": visible,
+                        "image": i + 1,
+                        "rect": [r(u[0].min(v[0])), r(u[1].min(v[1])), r(u[0].max(v[0])), r(u[1].max(v[1]))],
+                        "pixels": [im.width, im.height],
+                        "name": im.name,
+                        "kind": if im.is_form { "form" } else { "image" },
+                        "metadata": details.map(|m| json!({
+                            "object_ref": m.object_ref,
+                            "subtype": m.subtype,
+                            "color_space": m.color_space,
+                            "bits_per_component": m.bits_per_component,
+                            "filters": m.filters,
+                            "has_mask": m.has_mask,
+                            "has_soft_mask": m.has_soft_mask,
+                            "interpolate": m.interpolate,
+                            "placement_matrix": m.placement_matrix
+                        }))
                     })
-                    .collect();
+                }).collect();
                 json!({ "page": page + 1, "count": list.len(), "images": list })
             }
             "image_edit" | "image_save" => {
