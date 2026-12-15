@@ -28,6 +28,8 @@ pub struct VectorPath {
     pub dash_pattern: Option<String>,
     /// Number of nested Form XObjects containing this path; page content is depth 0.
     pub form_depth: usize,
+    /// Resource-name ancestry from the page into nested Form XObjects.
+    pub form_path: Vec<String>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -257,6 +259,7 @@ struct Walker<'a> {
     bytes: usize,
     streams: usize,
     path_commands: usize,
+    form_path: Vec<String>,
 }
 impl Walker<'_> {
     fn command(&mut self, path: &mut Geometry, name: impl Into<String>) -> bool {
@@ -493,6 +496,7 @@ impl Walker<'_> {
                                 line_join: stroke.then_some(style.line_join).flatten(),
                                 dash_pattern: stroke.then(|| style.dash_pattern.clone()).flatten(),
                                 form_depth: depth,
+                                form_path: self.form_path.clone(),
                             });
                         } else {
                             self.geometry.truncated = true;
@@ -541,10 +545,14 @@ impl Walker<'_> {
                                 if let Some(r) = r {
                                     self.seen.insert(r);
                                 }
-                                self.walk(o, res, m, style.clone(), depth + 1)?;
+                                let resource_name = bounded_preview(String::from_utf8_lossy(name).into_owned(), 128);
+                                self.form_path.push(resource_name);
+                                let nested = self.walk(o, res, m, style.clone(), depth + 1);
+                                self.form_path.pop();
                                 if let Some(r) = r {
                                     self.seen.remove(&r);
                                 }
+                                nested?;
                             }
                         }
                     }
@@ -566,7 +574,7 @@ pub fn geometry(doc: &Document, page_index: usize) -> Result<Geometry> {
     let resources = p.dict.get(b"Resources").map(|o| doc.resolve(o));
     let empty = Dict::new();
     let resources = resources.as_ref().and_then(|o| o.as_dict()).unwrap_or(&empty);
-    let mut walker = Walker { doc, geometry: Geometry::default(), seen: HashSet::new(), bytes: 0, streams: 0, path_commands: 0 };
+    let mut walker = Walker { doc, geometry: Geometry::default(), seen: HashSet::new(), bytes: 0, streams: 0, path_commands: 0, form_path: Vec::new() };
     // Extraction is lenient: limits and unreadable streams are reported in the geometry.
     if let Some(contents) = p.dict.get(b"Contents") {
         walker.walk(contents, resources, Matrix::IDENTITY, PaintStyle::default(), 0)?;
