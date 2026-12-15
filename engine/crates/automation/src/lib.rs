@@ -537,7 +537,8 @@ impl Automation {
                         "line_cap": path.line_cap,
                         "line_join": path.line_join,
                         "dash_pattern": path.dash_pattern,
-                        "form_depth": path.form_depth
+                        "form_depth": path.form_depth,
+                        "form_path": path.form_path
                     })
                 }).collect();
                 json!({
