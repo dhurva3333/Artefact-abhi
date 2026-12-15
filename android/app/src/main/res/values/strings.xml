@@ -2045,8 +2045,8 @@
     <string name="inspector_loading">Reading page elements…</string>
     <string name="inspector_partial_error">Some page elements could not be inspected. %1$s</string>
     <string name="inspector_objects_section">PAGE OBJECTS</string>
-    <string name="inspector_vector_segment">Vector segment %1$d</string>
-    <string name="inspector_vector_details">From (%1$.1f, %2$.1f) to (%3$.1f, %4$.1f) · %5$.1f × %6$.1f pt</string>
+    <string name="inspector_vector_path">Vector path %1$d</string>
+    <string name="inspector_vector_details">Vector path bounds: X %1$.1f · Y %2$.1f · W %3$.1f · H %4$.1f pt</string>
     <string name="inspector_operator_section">PDF DRAWING OPERATORS · READ-ONLY</string>
     <string name="inspector_operator_title">%1$s · stream %2$d · #%3$d</string>
     <string name="inspector_operator_details">Bytes %1$d–%2$d · %3$d operands · %4$s</string>
@@ -2068,6 +2068,6 @@
     <string name="inspector_named_image">%1$s · %2$s</string>
     <string name="inspector_numbered_image">%1$s #%2$d</string>
     <string name="inspector_empty">No inspectable page objects or drawing operators were found.</string>
-    <string name="inspector_v1_scope">Shows text blocks, raster images, grouped Form artwork, flattened vector geometry and read-only content-stream operators. Vector segments are not independent editable objects; operator offsets refer to joined decoded streams.</string>
+    <string name="inspector_v1_scope">Shows text blocks, raster images, grouped Form artwork, painted vector paths with flattened geometry and read-only content-stream operators. Path bounds are approximate and clipping intersections are not applied; operators are diagnostics, not editable objects.</string>
     <string name="inspector_selected">Selected</string>
 </resources>
