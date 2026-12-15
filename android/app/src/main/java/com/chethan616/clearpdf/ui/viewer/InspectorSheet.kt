@@ -50,6 +50,14 @@ data class InspectorImage(
     val pixelWidth: Int,
     val pixelHeight: Int,
     val resourceName: String?,
+    val objectRef: String? = null,
+    val colorSpace: String? = null,
+    val bitsPerComponent: Int? = null,
+    val filters: String? = null,
+    val hasMask: Boolean = false,
+    val hasSoftMask: Boolean = false,
+    val interpolate: Boolean = false,
+    val placementMatrix: FloatArray? = null,
 )
 
 /** One flattened vector segment discovered by the engine's bounded path walker. */
@@ -203,12 +211,25 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                             is InspectorItem.Artwork -> {
                                 val image = entry.image
                                 val isSelected = selected?.page == page && selected.kind == image.kind && selected.number == image.number
-                                val detail = when {
+                                val baseDetail = when {
                                     image.visibleRect == null -> stringResource(R.string.inspector_image_hidden)
                                     image.kind == "form" -> stringResource(R.string.inspector_form_artwork)
                                     image.pixelWidth > 0 && image.pixelHeight > 0 -> stringResource(R.string.inspector_pixel_dimensions, image.pixelWidth, image.pixelHeight)
                                     else -> stringResource(R.string.inspector_raster_image)
                                 }
+                                val metadataDetail = buildList {
+                                    image.objectRef?.let { add("Object $it") }
+                                    image.colorSpace?.let { add("Color space $it") }
+                                    image.bitsPerComponent?.let { add("$it bits/component") }
+                                    image.filters?.takeIf { it != "[]" }?.let { add("Filter $it") }
+                                    if (image.hasMask) add("Mask")
+                                    if (image.hasSoftMask) add("Soft mask")
+                                    if (image.interpolate) add("Interpolated")
+                                    image.placementMatrix?.let { matrix ->
+                                        if (matrix.size == 6) add("Matrix [${matrix.joinToString(", ") { v -> "%.2f".format(v) }}]")
+                                    }
+                                }
+                                val detail = (listOf(baseDetail) + metadataDetail).joinToString(" · ")
                                 val imageKind = image.kind.replaceFirstChar { it.uppercase() }
                                 val imageTitle = if (image.resourceName != null) {
                                     stringResource(R.string.inspector_named_image, imageKind, image.resourceName)
