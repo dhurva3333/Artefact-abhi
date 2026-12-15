@@ -78,6 +78,7 @@ data class InspectorVectorPath(
     val lineJoin: Int?,
     val dashPattern: String?,
     val formDepth: Int,
+    val formPath: List<String> = emptyList(),
 )
 
 /** A read-only PDF content-stream operator diagnostic. */
@@ -93,15 +94,15 @@ data class InspectorOperator(
 )
 
 /** A unified, top-to-bottom row in the page inspector's current inventory. */
-private sealed class InspectorItem(val key: String) {
+private sealed class InspectorItem(val key: String, val top: Float) {
     data class TextBlock(val paragraph: Paragraph, val generation: Long) :
-        InspectorItem("g$generation-text-${paragraph.page}-${paragraph.number}")
+        InspectorItem("g$generation-text-${paragraph.page}-${paragraph.number}", paragraph.box[1])
 
     data class Artwork(val image: InspectorImage, val generation: Long) :
-        InspectorItem("g$generation-image-${image.page}-${image.objectRef ?: "direct"}-${image.number}")
+        InspectorItem("g$generation-image-${image.page}-${image.objectRef ?: "direct"}-${image.number}", image.rect[1])
 
     data class Vector(val path: InspectorVectorPath, val generation: Long) :
-        InspectorItem("g$generation-vector-${path.page}-${path.number}")
+        InspectorItem("g$generation-vector-${path.page}-${path.number}", path.rect[1])
 }
 
 /** The current read-only inspector selection, in displayed page points (top-left origin). */
@@ -138,7 +139,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
         paragraphs.forEach { add(InspectorItem.TextBlock(it, generation)) }
         images.forEach { add(InspectorItem.Artwork(it, generation)) }
         vectors.forEach { add(InspectorItem.Vector(it, generation)) }
-    }
+    }.sortedWith(compareBy<InspectorItem> { it.top }.thenBy { it.key })
     val selected = doc.inspectorSelection
 
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.88f) {
@@ -241,6 +242,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                     }
                                     path.dashPattern?.let { add("Dash $it") }
                                     if (path.formDepth > 0) add("Nested Form depth ${path.formDepth}")
+                                    if (path.formPath.isNotEmpty()) add("Form ancestry ${path.formPath.joinToString(" → ") { "/$it" }}")
                                     add(stringResource(R.string.inspector_position, path.rect[0], path.rect[1], path.rect[2] - path.rect[0], path.rect[3] - path.rect[1]))
                                 }.joinToString(" · ")
                                 InspectorRow(
