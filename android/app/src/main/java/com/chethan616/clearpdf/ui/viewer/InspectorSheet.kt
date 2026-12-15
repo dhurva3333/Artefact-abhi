@@ -52,6 +52,27 @@ data class InspectorImage(
     val resourceName: String?,
 )
 
+/** One flattened vector segment discovered by the engine's bounded path walker. */
+data class InspectorVectorSegment(
+    val page: Int,
+    val number: Int,
+    val from: FloatArray,
+    val to: FloatArray,
+    val rect: FloatArray,
+)
+
+/** A read-only PDF content-stream operator diagnostic. */
+data class InspectorOperator(
+    val page: Int,
+    val number: Int,
+    val stream: Int,
+    val start: Long,
+    val end: Long,
+    val name: String,
+    val operandCount: Int,
+    val operands: String,
+)
+
 /** A unified, top-to-bottom row in the page inspector's current inventory. */
 private sealed class InspectorItem(val top: Float, val key: String) {
     data class TextBlock(val paragraph: Paragraph) :
@@ -59,6 +80,9 @@ private sealed class InspectorItem(val top: Float, val key: String) {
 
     data class Artwork(val image: InspectorImage) :
         InspectorItem(image.rect[1], "image-${image.page}-${image.number}")
+
+    data class Vector(val segment: InspectorVectorSegment) :
+        InspectorItem(segment.rect[1], "vector-${segment.page}-${segment.number}")
 }
 
 /** The current read-only inspector selection, in displayed page points (top-left origin). */
@@ -86,16 +110,19 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
 
     val paragraphs = doc.paragraphs[page].orEmpty().filter { it.box.isValidInspectorRect() }
     val images = doc.inspectorImages[page].orEmpty().filter { it.rect.isValidInspectorRect() }
+    val vectors = doc.inspectorVectors[page].orEmpty().filter { it.rect.isValidInspectorRect() }
+    val operators = doc.inspectorOperators[page].orEmpty()
     val entries = buildList<InspectorItem> {
         paragraphs.forEach { add(InspectorItem.TextBlock(it)) }
         images.forEach { add(InspectorItem.Artwork(it)) }
+        vectors.forEach { add(InspectorItem.Vector(it)) }
     }.sortedBy { it.top }
     val selected = doc.inspectorSelection
 
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.88f) {
         SheetBackHeader(stringResource(R.string.inspector_title), onBack = { ctl.sheet = ViewerSheet.None })
         Text(
-            stringResource(R.string.inspector_page_count, page + 1, doc.pageCount, paragraphs.size + images.size),
+            stringResource(R.string.inspector_page_count, page + 1, doc.pageCount, entries.size),
             style = ClearType.Caption,
             color = clear.inkSoft,
             modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp),
@@ -157,6 +184,22 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                     },
                                 )
                             }
+                            is InspectorItem.Vector -> {
+                                val segment = entry.segment
+                                val isSelected = selected?.page == page && selected.kind == "vector" && selected.number == segment.number
+                                val detail = "From (${segment.from[0]}, ${segment.from[1]}) to (${segment.to[0]}, ${segment.to[1]}) · ${segment.rect[2] - segment.rect[0]} × ${segment.rect[3] - segment.rect[1]} pt"
+                                InspectorRow(
+                                    icon = LucideIcons.Pencil,
+                                    title = "Vector segment ${segment.number}",
+                                    detail = detail,
+                                    selected = isSelected,
+                                    onClick = {
+                                        doc.inspectorSelection = InspectorSelection(page, "vector", segment.number, segment.rect.copyOf())
+                                        doc.viewer.goToPage(page, (segment.rect[1] - 72f).coerceAtLeast(0f))
+                                        ctl.sheet = ViewerSheet.None
+                                    },
+                                )
+                            }
                             is InspectorItem.Artwork -> {
                                 val image = entry.image
                                 val isSelected = selected?.page == page && selected.kind == image.kind && selected.number == image.number
@@ -191,7 +234,20 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                         }
                     }
                 }
-                if (entries.isEmpty() && doc.inspectorErrors[page] == null) {
+                if (operators.isNotEmpty()) {
+                    item { InspectorSectionLabel("PDF drawing operators · read-only") }
+                    items(operators, key = { "operator-${it.page}-${it.number}" }) { op ->
+                        InspectorRow(
+                            icon = LucideIcons.Code,
+                            title = "${op.name} · stream ${op.stream} · #${op.number}",
+                            detail = "Bytes ${op.start}–${op.end} · ${op.operandCount} operands · ${op.operands}",
+                            selected = false,
+                            enabled = false,
+                            onClick = {},
+                        )
+                    }
+                }
+                if (entries.isEmpty() && operators.isEmpty() && doc.inspectorErrors[page] == null) {
                     item {
                         Text(
                             stringResource(R.string.inspector_empty),
