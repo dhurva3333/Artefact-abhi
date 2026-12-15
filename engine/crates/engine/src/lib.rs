@@ -446,6 +446,28 @@ pub struct Document {
     pub edit_notices: Vec<TextNotice>,
 }
 
+/// One parsed operator in a page's decoded content-stream sequence.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageContentOperator {
+    pub stream: u32,
+    pub index: u32,
+    pub start: u64,
+    pub end: u64,
+    pub name: String,
+    pub operand_count: u32,
+    pub operands_preview: String,
+}
+
+/// Bounded diagnostics for the page's decoded content streams.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageContentDiagnostics {
+    pub operators: Vec<PageContentOperator>,
+    pub skipped_bytes: u64,
+    pub ambiguous_inline_images: u32,
+    pub unreadable_streams: u32,
+    pub truncated: bool,
+}
+
 /// Text an edit stored as typed but drew with `?` in place of `ch`, because the font it is drawn
 /// with (a form field's, or the standard fonts for comments) can't draw that character. Acrobat
 /// keeps such text too, drawing it with fonts PdfCraft can't embed yet.
@@ -541,6 +563,86 @@ impl Document {
     /// Edit a PDF: the images `page` draws (0-based).
     pub fn page_images(&self, page: usize) -> Vec<pdfcraft_edit::PageImage> {
         self.editor.as_ref().and_then(|e| pdfcraft_edit::page_images(&e.cos, page).ok()).unwrap_or_default()
+    }
+
+    /// Read-only, bounded content-stream diagnostics for one page.
+    ///
+    /// Operators are reported in the order the page's Contents array is interpreted. Offsets
+    /// refer to the joined decoded stream (including one separator between source streams).
+    /// This is diagnostic data, not an editable-object model.
+    pub fn page_content_diagnostics(&self, page: usize) -> Result<PageContentDiagnostics, String> {
+        const MAX_BYTES: usize = 16 * 1024 * 1024;
+        const MAX_STREAMS: usize = 4096;
+        const MAX_OPERATORS: usize = 20_000;
+        const MAX_PREVIEW: usize = 240;
+        let editor = self.editor.as_ref().ok_or("the document can't be read")?;
+        let page_ref = pdfcraft_model::pages(&editor.cos).into_iter().nth(page).ok_or("the page no longer exists")?;
+        let Some(contents) = page_ref.dict.get(b"Contents") else {
+            return Ok(PageContentDiagnostics { operators: Vec::new(), skipped_bytes: 0, ambiguous_inline_images: 0, unreadable_streams: 0, truncated: false });
+        };
+        let resolved = editor.cos.resolve(contents);
+        let parts = match resolved.as_ref() {
+            pdfcraft_cos::Object::Array(items) => items.clone(),
+            pdfcraft_cos::Object::Stream(_) => vec![contents.clone()],
+            _ => return Ok(PageContentDiagnostics { operators: Vec::new(), skipped_bytes: 0, ambiguous_inline_images: 0, unreadable_streams: 1, truncated: false }),
+        };
+        let mut decoded: Vec<Vec<u8>> = Vec::with_capacity(parts.len().min(MAX_STREAMS));
+        let mut remaining = MAX_BYTES;
+        let mut unreadable = 0u32;
+        let mut truncated = parts.len() > MAX_STREAMS;
+        for part in parts.iter().take(MAX_STREAMS) {
+            if remaining == 0 {
+                truncated = true;
+                break;
+            }
+            let stream = editor.cos.resolve(part);
+            match stream.as_ref() {
+                pdfcraft_cos::Object::Stream(s) => match s.decoded_within(remaining) {
+                    Ok(bytes) => {
+                        remaining = remaining.saturating_sub(bytes.len());
+                        decoded.push(bytes);
+                    }
+                    Err(_) => {
+                        unreadable = unreadable.saturating_add(1);
+                        decoded.push(Vec::new());
+                    }
+                },
+                _ => {
+                    unreadable = unreadable.saturating_add(1);
+                    decoded.push(Vec::new());
+                }
+            }
+        }
+        let pieces = pdfcraft_content::Pieces::join(&decoded);
+        let parsed = pieces.parse();
+        let mut operators = Vec::with_capacity(parsed.ops.len().min(MAX_OPERATORS));
+        for (index, op) in parsed.ops.iter().take(MAX_OPERATORS).enumerate() {
+            let (first, last) = pieces.pieces_of(op);
+            let mut preview = format!("{:?}", op.operands);
+            if preview.len() > MAX_PREVIEW {
+                preview.truncate(MAX_PREVIEW);
+                preview.push('…');
+            }
+            operators.push(PageContentOperator {
+                stream: u32::try_from(first).unwrap_or(u32::MAX).saturating_add(1),
+                index: u32::try_from(index).unwrap_or(u32::MAX).saturating_add(1),
+                start: u64::try_from(op.span.start).unwrap_or(u64::MAX),
+                end: u64::try_from(op.span.end).unwrap_or(u64::MAX),
+                name: String::from_utf8_lossy(&op.op).into_owned(),
+                operand_count: u32::try_from(op.operands.len()).unwrap_or(u32::MAX),
+                operands_preview: if first != last { format!("spans streams {}–{}: {preview}", first + 1, last + 1) } else { preview },
+            });
+        }
+        if parsed.ops.len() > MAX_OPERATORS {
+            truncated = true;
+        }
+        Ok(PageContentDiagnostics {
+            operators,
+            skipped_bytes: u64::try_from(parsed.skipped).unwrap_or(u64::MAX),
+            ambiguous_inline_images: u32::try_from(parsed.ambiguous_images).unwrap_or(u32::MAX),
+            unreadable_streams: unreadable,
+            truncated,
+        })
     }
 
     /// Mixed editable objects on one page. Source inventories are zero-based and added items
