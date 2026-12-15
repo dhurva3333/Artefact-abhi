@@ -8650,3 +8650,26 @@ fn pdf_with_annots(annots: &[&[u8]]) -> Vec<u8> {
     bytes.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
     bytes
 }
+
+#[test]
+fn page_content_diagnostics_reports_ordered_operators_and_offsets() {
+    let (session, id) = session_with(1);
+    let doc = session.get(id).expect("open fixture");
+    let diagnostics = doc.page_content_diagnostics(0).expect("page content diagnostics");
+    let names: Vec<_> = diagnostics.operators.iter().map(|op| op.name.as_str()).collect();
+    for name in ["BT", "Tf", "Td", "Tj", "ET"] {
+        assert!(names.contains(&name), "missing {name} in {names:?}");
+    }
+    assert_eq!(diagnostics.unreadable_streams, 0);
+    assert_eq!(diagnostics.ambiguous_inline_images, 0);
+    assert!(!diagnostics.truncated);
+    assert!(diagnostics.operators.windows(2).all(|pair| pair[0].start <= pair[1].start));
+    assert!(diagnostics.operators.iter().all(|op| op.end >= op.start));
+}
+
+#[test]
+fn page_image_metadata_is_empty_for_a_text_only_page() {
+    let (session, id) = session_with(1);
+    let doc = session.get(id).expect("open fixture");
+    assert!(doc.page_images_metadata(0).is_empty());
+}
