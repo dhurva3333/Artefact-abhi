@@ -676,7 +676,11 @@ impl Document {
             let (first, last) = pieces.pieces_of(&op);
             let mut preview = format!("{:?}", op.operands);
             if preview.len() > MAX_PREVIEW {
-                preview.truncate(MAX_PREVIEW);
+                let mut end = MAX_PREVIEW;
+                while !preview.is_char_boundary(end) {
+                    end -= 1;
+                }
+                preview.truncate(end);
                 preview.push('…');
             }
             operators.push(PageContentOperator {
