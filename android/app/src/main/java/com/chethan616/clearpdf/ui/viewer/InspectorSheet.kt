@@ -86,7 +86,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
 
     val paragraphs = doc.paragraphs[page].orEmpty().filter { it.box.isValidInspectorRect() }
     val images = doc.inspectorImages[page].orEmpty().filter { it.rect.isValidInspectorRect() }
-    val entries = buildList {
+    val entries = buildList<InspectorItem> {
         paragraphs.forEach { add(InspectorItem.TextBlock(it)) }
         images.forEach { add(InspectorItem.Artwork(it)) }
     }.sortedBy { it.top }
@@ -124,7 +124,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                             is InspectorItem.TextBlock -> {
                                 val paragraph = entry.paragraph
                                 val isSelected = selected?.page == page && selected.kind == "text" && selected.number == paragraph.number
-                                val paragraphText = paragraph.text.replace('\\n', ' ')
+                                val paragraphText = paragraph.text.replace('\n', ' ')
                                 val paragraphTitle = if (paragraphText.isBlank()) {
                                     stringResource(R.string.inspector_text_block, paragraph.number)
                                 } else {
