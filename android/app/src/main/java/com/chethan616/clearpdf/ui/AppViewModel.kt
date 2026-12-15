@@ -2159,6 +2159,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             lineJoin = if (item.has("line_join") && !item.isNull("line_join")) item.optInt("line_join") else null,
                             dashPattern = item.optString("dash_pattern").takeIf { it.isNotBlank() && it != "null" },
                             formDepth = item.optInt("form_depth"),
+                            formPath = item.optJSONArray("form_path")?.let { values ->
+                                (0 until values.length()).mapNotNull { k -> values.optString(k).takeIf { it.isNotBlank() && it != "null" } }
+                            }.orEmpty(),
                         )
                     }
                     val vectorWarnings = buildList {
