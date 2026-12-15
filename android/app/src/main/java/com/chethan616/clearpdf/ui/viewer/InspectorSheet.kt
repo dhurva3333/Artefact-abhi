@@ -230,8 +230,14 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                     path.strokeColor?.let { add("Stroke $it") }
                                     path.fillColor?.let { add("Fill $it") }
                                     path.lineWidth?.let { add("Line width $it user units") }
-                                    path.lineCap?.let { add("Cap $it") }
-                                    path.lineJoin?.let { add("Join $it") }
+                                    path.lineCap?.let { cap ->
+                                        val label = when (cap) { 0 -> "Butt"; 1 -> "Round"; 2 -> "Projecting square"; else -> "Unknown ($cap)" }
+                                        add("Line cap $label")
+                                    }
+                                    path.lineJoin?.let { join ->
+                                        val label = when (join) { 0 -> "Miter"; 1 -> "Round"; 2 -> "Bevel"; else -> "Unknown ($join)" }
+                                        add("Line join $label")
+                                    }
                                     path.dashPattern?.let { add("Dash $it") }
                                     if (path.formDepth > 0) add("Nested Form depth ${path.formDepth}")
                                     add(stringResource(R.string.inspector_position, path.rect[0], path.rect[1], path.rect[2] - path.rect[0], path.rect[3] - path.rect[1]))
@@ -298,7 +304,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                 }
                 if (operators.isNotEmpty()) {
                     item { InspectorSectionLabel(stringResource(R.string.inspector_operator_section)) }
-                    items(operators, key = { "operator-${it.page}-${it.number}" }) { op ->
+                    items(operators, key = { "operator-$generation-${it.page}-${it.stream}-${it.number}" }) { op ->
                         InspectorRow(
                             icon = LucideIcons.CodeXml,
                             title = stringResource(R.string.inspector_operator_title, op.name, op.stream, op.number),
