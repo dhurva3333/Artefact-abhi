@@ -102,9 +102,9 @@ data class InspectorSelection(
 )
 
 /**
- * Read-only first pass of the inspector, presented in Artefact's existing glass sheet. It reuses
- * the app's paragraph inventory and the Rust engine's page_images inventory. It deliberately
- * does not claim to enumerate vector paths or raw content operators yet.
+ * Read-only page inventory in Artefact's existing glass sheet. Text paragraphs and placed images
+ * reuse the engine's existing inventories; vector rows are flattened geometric segments, not
+ * independently editable PDF objects. Content operators are shown separately as diagnostics.
  */
 @Composable
 fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
