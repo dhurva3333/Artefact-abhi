@@ -11,7 +11,7 @@ import com.chethan616.clearpdf.engine.Engine
 import com.chethan616.clearpdf.ui.viewer.LinkFlash
 import com.chethan616.clearpdf.ui.viewer.InspectorImage
 import com.chethan616.clearpdf.ui.viewer.InspectorSelection
-import com.chethan616.clearpdf.ui.viewer.InspectorVectorSegment
+import com.chethan616.clearpdf.ui.viewer.InspectorVectorPath
 import com.chethan616.clearpdf.ui.viewer.InspectorOperator
 import com.chethan616.clearpdf.ui.viewer.PageImages
 import com.chethan616.clearpdf.ui.viewer.PageSize
@@ -60,7 +60,7 @@ class OpenDocument(
     val inspectorImages = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorImage>>()
 
     /** Flattened vector geometry segments, including supported nested Form content. */
-    val inspectorVectors = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorVectorSegment>>()
+    val inspectorPaths = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorVectorSegment>>()
 
     /** Read-only content-stream operator diagnostics, separate from visible page objects. */
     val inspectorOperators = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorOperator>>()
