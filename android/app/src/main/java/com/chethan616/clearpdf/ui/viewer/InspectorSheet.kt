@@ -143,6 +143,29 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
     }.sortedWith(compareBy<InspectorItem> { it.top }.thenBy { it.key })
     val selected = doc.inspectorSelection
 
+    // Preserve the live text selection when Inspect Page is opened. The page inventory is
+    // paragraph-based, but the reader already exposes an exact glyph range and per-line boxes.
+    // Show that selection independently instead of silently promoting it to the whole paragraph.
+    val textSelection = doc.selection.selection?.takeIf {
+        it.range.page.toInt() == page && it.range.end > it.range.start
+    }
+    var selectedText by remember(doc) { mutableStateOf("") }
+    LaunchedEffect(doc, textSelection?.range) {
+        selectedText = if (textSelection == null) "" else {
+            runCatching { doc.selection.text().orEmpty() }.getOrDefault("")
+        }
+    }
+    val selectedTextRect = textSelection?.rects
+        ?.takeIf { rects -> rects.isNotEmpty() && rects.all { rect -> rect.size >= 4 && rect.take(4).all { it.isFinite() } } }
+        ?.let { rects ->
+            floatArrayOf(
+                rects.minOf { it[0] },
+                rects.minOf { it[1] },
+                rects.maxOf { it[2] },
+                rects.maxOf { it[3] },
+            )
+        }
+
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.88f) {
         SheetBackHeader(stringResource(R.string.inspector_title), onBack = { ctl.sheet = ViewerSheet.None })
         Text(
@@ -168,6 +191,34 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
+                if (textSelection != null && selectedText.isNotBlank() && selectedTextRect != null) {
+                    item(key = "selected-text-${generation}-${textSelection.range.start}-${textSelection.range.end}") {
+                        InspectorSectionLabel("Selected text")
+                        val range = textSelection.range
+                        val objectId = "${doc.id}:${generation}:${page}:text-selection:${range.start}:${range.end}"
+                        InspectorRow(
+                            icon = LucideIcons.FileText,
+                            title = selectedText.replace('\\n', ' '),
+                            detail = "Selected glyphs ${range.start + 1u}–${range.end} · " +
+                                stringResource(
+                                    R.string.inspector_position,
+                                    selectedTextRect[0],
+                                    selectedTextRect[1],
+                                    selectedTextRect[2] - selectedTextRect[0],
+                                    selectedTextRect[3] - selectedTextRect[1],
+                                ),
+                            selected = selected?.objectId == objectId,
+                            onClick = {
+                                doc.inspectorSelection = InspectorSelection(
+                                    page, "text-selection", range.start.toInt(),
+                                    selectedTextRect.copyOf(), objectId,
+                                )
+                                doc.viewer.goToPage(page, (selectedTextRect[1] - 72f).coerceAtLeast(0f))
+                                ctl.sheet = ViewerSheet.None
+                            },
+                        )
+                    }
+                }
                 if (entries.isNotEmpty()) {
                     item { InspectorSectionLabel(stringResource(R.string.inspector_objects_section)) }
                     itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
