@@ -17,6 +17,12 @@ pluginManagement {
                 includeGroupByRegex("androidx.*")
             }
         }
+        // The same Google-hosted Maven Central mirror used for app dependencies also
+        // serves Kotlin's Compose compiler plugin when Maven Central throttles CI runners.
+        maven {
+            name = "MavenCentralGoogleMirrorForPlugins"
+            url = uri("https://maven-central.storage-download.googleapis.com/maven2/")
+        }
         mavenCentral()
         gradlePluginPortal()
     }
