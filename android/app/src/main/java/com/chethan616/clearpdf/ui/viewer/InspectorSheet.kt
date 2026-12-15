@@ -194,7 +194,6 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
     }
 }
 
-@Composable
 private fun FloatArray.isValidInspectorRect(): Boolean =
     size >= 4 && take(4).all { it.isFinite() } && this[2] > this[0] && this[3] > this[1]
 
