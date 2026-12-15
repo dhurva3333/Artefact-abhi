@@ -198,7 +198,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                         val objectId = "${doc.id}:${generation}:${page}:text-selection:${range.start}:${range.end}"
                         InspectorRow(
                             icon = LucideIcons.FileText,
-                            title = selectedText.replace('\\n', ' '),
+                            title = selectedText.replace('\n', ' '),
                             detail = "Selected glyphs ${range.start + 1u}–${range.end} · " +
                                 stringResource(
                                     R.string.inspector_position,
