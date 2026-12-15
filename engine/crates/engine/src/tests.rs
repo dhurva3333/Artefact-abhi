@@ -8671,5 +8671,5 @@ fn page_content_diagnostics_reports_ordered_operators_and_offsets() {
 fn page_image_metadata_is_empty_for_a_text_only_page() {
     let (session, id) = session_with(1);
     let doc = session.get(id).expect("open fixture");
-    assert!(doc.page_images_metadata(0).is_empty());
+    assert!(doc.page_images_with_metadata(0).0.is_empty());
 }
