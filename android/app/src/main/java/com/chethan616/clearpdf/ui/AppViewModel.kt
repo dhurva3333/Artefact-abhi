@@ -2145,6 +2145,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             rect = rect,
                             segmentCount = item.optInt("segment_count"),
                             commands = commands,
+                            commandsTruncated = item.optBoolean("commands_truncated"),
                             paintOperator = item.optString("paint_operator", "?"),
                             fillRule = item.optString("fill_rule").takeIf { it.isNotBlank() && it != "null" },
                             strokeColor = item.optString("stroke_color").takeIf { it.isNotBlank() && it != "null" },
