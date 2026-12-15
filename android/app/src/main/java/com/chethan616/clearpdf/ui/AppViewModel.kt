@@ -2102,6 +2102,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             pixelHeight = pixels?.optInt(1) ?: 0,
                             resourceName = item.optString("name").takeIf { it.isNotBlank() && it != "null" },
                             objectRef = metadata?.optString("object_ref")?.takeIf { it.isNotBlank() && it != "null" },
+                            subtype = metadata?.optString("subtype")?.takeIf { it.isNotBlank() && it != "null" },
                             colorSpace = metadata?.optString("color_space")?.takeIf { it.isNotBlank() && it != "null" },
                             bitsPerComponent = metadata?.takeIf { it.has("bits_per_component") && !it.isNull("bits_per_component") }?.optInt("bits_per_component"),
                             filters = metadata?.optString("filters")?.takeIf { it.isNotBlank() && it != "null" },
