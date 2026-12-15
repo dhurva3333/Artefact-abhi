@@ -1,6 +1,6 @@
 //! Bounded path extraction and snapping in PDF user space, including nested Form XObjects.
 use crate::{Point, Result, check_points, distance, invalid};
-use pdfcraft_content::{Matrix, parse};
+use pdfcraft_content::{Matrix, Op, parse};
 use pdfcraft_cos::{Dict, Document, ObjRef, Object};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -437,6 +437,7 @@ impl Walker<'_> {
                         path.edge(a, b);
                     }
                     let path_segments = std::mem::take(&mut path.segments);
+                    let path_commands = std::mem::take(&mut path.commands);
                     if !path_segments.is_empty() {
                         let mut rect = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
                         for [a, b] in &path_segments {
@@ -449,13 +450,15 @@ impl Walker<'_> {
                         }
                         let fill = matches!(paint.as_ref(), "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
                         let stroke = matches!(paint.as_ref(), "S" | "s" | "B" | "B*" | "b" | "b*");
+                        let paint_operator = paint.into_owned();
+                        let fill_rule = fill.then(|| if paint_operator.ends_with('*') { "even-odd".into() } else { "nonzero".into() });
                         if self.geometry.paths.len() < MAX_PATHS {
                             self.geometry.paths.push(VectorPath {
                                 segments: path_segments.clone(),
                                 rect,
-                                commands: std::mem::take(&mut path.commands),
-                                paint_operator: paint.into_owned(),
-                                fill_rule: fill.then(|| if paint.ends_with('*') { "even-odd".into() } else { "nonzero".into() }),
+                                commands: path_commands,
+                                paint_operator,
+                                fill_rule,
                                 stroke_color: stroke.then(|| style.stroke_color.clone()).flatten(),
                                 fill_color: fill.then(|| style.fill_color.clone()).flatten(),
                                 line_width: stroke.then_some(style.line_width).flatten(),
