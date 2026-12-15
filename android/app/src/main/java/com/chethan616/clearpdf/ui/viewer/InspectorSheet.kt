@@ -52,6 +52,15 @@ data class InspectorImage(
     val resourceName: String?,
 )
 
+/** A unified, top-to-bottom row in the page inspector's current inventory. */
+private sealed class InspectorItem(val top: Float, val key: String) {
+    data class TextBlock(val paragraph: Paragraph) :
+        InspectorItem(paragraph.box[1], "text-${paragraph.page}-${paragraph.number}")
+
+    data class Artwork(val image: InspectorImage) :
+        InspectorItem(image.rect[1], "image-${image.page}-${image.number}")
+}
+
 /** The current read-only inspector selection, in displayed page points (top-left origin). */
 data class InspectorSelection(
     val page: Int,
@@ -77,6 +86,10 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
 
     val paragraphs = doc.paragraphs[page].orEmpty().filter { it.box.isValidInspectorRect() }
     val images = doc.inspectorImages[page].orEmpty().filter { it.rect.isValidInspectorRect() }
+    val entries = buildList {
+        paragraphs.forEach { add(InspectorItem.TextBlock(it)) }
+        images.forEach { add(InspectorItem.Artwork(it)) }
+    }.sortedBy { it.top }
     val selected = doc.inspectorSelection
 
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.88f) {
@@ -104,78 +117,81 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                if (paragraphs.isNotEmpty()) {
-                    item { InspectorSectionLabel(stringResource(R.string.inspector_text_section)) }
-                    items(paragraphs, key = { "text-${it.page}-${it.number}" }) { paragraph ->
-                        val isSelected = selected?.page == page && selected.kind == "text" && selected.number == paragraph.number
-                        val paragraphText = paragraph.text.replace('\n', ' ')
-                        val paragraphTitle = if (paragraphText.isBlank()) {
-                            stringResource(R.string.inspector_text_block, paragraph.number)
-                        } else {
-                            paragraphText
-                        }
-                        val fontDetail = stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt())
-                        val positionDetail = stringResource(R.string.inspector_position, paragraph.box[0], paragraph.box[1], paragraph.box[2] - paragraph.box[0], paragraph.box[3] - paragraph.box[1])
-                        val colorDetail = if (paragraph.color != null) stringResource(R.string.inspector_text_color, paragraph.color) else null
-                        val firstRun = paragraph.runs.firstOrNull()
-                        val runDetail = if (firstRun == null) null else {
-                            val style = when {
-                                firstRun.bold && firstRun.italic -> "${stringResource(R.string.inspector_bold)} · ${stringResource(R.string.inspector_italic)}"
-                                firstRun.bold -> stringResource(R.string.inspector_bold)
-                                firstRun.italic -> stringResource(R.string.inspector_italic)
-                                else -> stringResource(R.string.inspector_regular)
+                if (entries.isNotEmpty()) {
+                    item { InspectorSectionLabel("Objects") }
+                    items(entries, key = { it.key }) { entry ->
+                        when (entry) {
+                            is InspectorItem.TextBlock -> {
+                                val paragraph = entry.paragraph
+                                val isSelected = selected?.page == page && selected.kind == "text" && selected.number == paragraph.number
+                                val paragraphText = paragraph.text.replace('\\n', ' ')
+                                val paragraphTitle = if (paragraphText.isBlank()) {
+                                    stringResource(R.string.inspector_text_block, paragraph.number)
+                                } else {
+                                    paragraphText
+                                }
+                                val fontDetail = stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt())
+                                val positionDetail = stringResource(R.string.inspector_position, paragraph.box[0], paragraph.box[1], paragraph.box[2] - paragraph.box[0], paragraph.box[3] - paragraph.box[1])
+                                val colorDetail = if (paragraph.color != null) stringResource(R.string.inspector_text_color, paragraph.color) else null
+                                val firstRun = paragraph.runs.firstOrNull()
+                                val runDetail = if (firstRun == null) null else {
+                                    val style = when {
+                                        firstRun.bold && firstRun.italic -> "${stringResource(R.string.inspector_bold)} · ${stringResource(R.string.inspector_italic)}"
+                                        firstRun.bold -> stringResource(R.string.inspector_bold)
+                                        firstRun.italic -> stringResource(R.string.inspector_italic)
+                                        else -> stringResource(R.string.inspector_regular)
+                                    }
+                                    stringResource(R.string.inspector_run_range, firstRun.start + 1, firstRun.end) + " · " + style
+                                }
+                                val moreRuns = if (paragraph.runs.size > 1) stringResource(R.string.inspector_more_runs, paragraph.runs.size - 1) else null
+                                val paragraphDetail = listOf(fontDetail, positionDetail, colorDetail, runDetail, moreRuns).filterNotNull().joinToString(" · ")
+                                InspectorRow(
+                                    icon = LucideIcons.FileText,
+                                    title = paragraphTitle,
+                                    detail = paragraphDetail,
+                                    selected = isSelected,
+                                    onClick = {
+                                        doc.inspectorSelection = InspectorSelection(page, "text", paragraph.number, paragraph.box.copyOf())
+                                        doc.viewer.goToPage(page, (paragraph.box[1] - 72f).coerceAtLeast(0f))
+                                        ctl.sheet = ViewerSheet.None
+                                    },
+                                )
                             }
-                            stringResource(R.string.inspector_run_range, firstRun.start + 1, firstRun.end) + " · " + style
+                            is InspectorItem.Artwork -> {
+                                val image = entry.image
+                                val isSelected = selected?.page == page && selected.kind == image.kind && selected.number == image.number
+                                val detail = when {
+                                    image.visibleRect == null -> stringResource(R.string.inspector_image_hidden)
+                                    image.kind == "form" -> stringResource(R.string.inspector_form_artwork)
+                                    image.pixelWidth > 0 && image.pixelHeight > 0 -> stringResource(R.string.inspector_pixel_dimensions, image.pixelWidth, image.pixelHeight)
+                                    else -> stringResource(R.string.inspector_raster_image)
+                                }
+                                val imageKind = image.kind.replaceFirstChar { it.uppercase() }
+                                val imageTitle = if (image.resourceName != null) {
+                                    stringResource(R.string.inspector_named_image, imageKind, image.resourceName)
+                                } else {
+                                    stringResource(R.string.inspector_numbered_image, imageKind, image.number)
+                                }
+                                val rect = image.visibleRect?.takeIf { it.isValidInspectorRect() } ?: image.rect
+                                val imagePosition = stringResource(R.string.inspector_position, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
+                                InspectorRow(
+                                    icon = LucideIcons.Images,
+                                    title = imageTitle,
+                                    detail = "$detail · $imagePosition",
+                                    selected = isSelected,
+                                    enabled = image.visibleRect != null,
+                                    onClick = {
+                                        val selectedRect = image.visibleRect ?: image.rect
+                                        doc.inspectorSelection = InspectorSelection(page, image.kind, image.number, selectedRect.copyOf())
+                                        doc.viewer.goToPage(page, (selectedRect[1] - 72f).coerceAtLeast(0f))
+                                        ctl.sheet = ViewerSheet.None
+                                    },
+                                )
+                            }
                         }
-                        val moreRuns = if (paragraph.runs.size > 1) stringResource(R.string.inspector_more_runs, paragraph.runs.size - 1) else null
-                        val paragraphDetail = listOf(fontDetail, positionDetail, colorDetail, runDetail, moreRuns).filterNotNull().joinToString(" · ")
-                        InspectorRow(
-                            icon = LucideIcons.FileText,
-                            title = paragraphTitle,
-                            detail = paragraphDetail,
-                            selected = isSelected,
-                            onClick = {
-                                doc.inspectorSelection = InspectorSelection(page, "text", paragraph.number, paragraph.box.copyOf())
-                                doc.viewer.goToPage(page, (paragraph.box[1] - 72f).coerceAtLeast(0f))
-                                ctl.sheet = ViewerSheet.None
-                            },
-                        )
                     }
                 }
-                if (images.isNotEmpty()) {
-                    item { InspectorSectionLabel(stringResource(R.string.inspector_images_section)) }
-                    items(images, key = { "image-${it.page}-${it.number}" }) { image ->
-                        val isSelected = selected?.page == page && selected.kind == image.kind && selected.number == image.number
-                        val detail = when {
-                            image.visibleRect == null -> stringResource(R.string.inspector_image_hidden)
-                            image.kind == "form" -> stringResource(R.string.inspector_form_artwork)
-                            image.pixelWidth > 0 && image.pixelHeight > 0 -> stringResource(R.string.inspector_pixel_dimensions, image.pixelWidth, image.pixelHeight)
-                            else -> stringResource(R.string.inspector_raster_image)
-                        }
-                        val imageKind = image.kind.replaceFirstChar { it.uppercase() }
-                        val imageTitle = if (image.resourceName != null) {
-                            stringResource(R.string.inspector_named_image, imageKind, image.resourceName)
-                        } else {
-                            stringResource(R.string.inspector_numbered_image, imageKind, image.number)
-                        }
-                        val rect = image.visibleRect?.takeIf { it.isValidInspectorRect() } ?: image.rect
-                        val imagePosition = stringResource(R.string.inspector_position, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
-                        InspectorRow(
-                            icon = LucideIcons.Images,
-                            title = imageTitle,
-                            detail = "$detail · $imagePosition",
-                            selected = isSelected,
-                            enabled = image.visibleRect != null,
-                            onClick = {
-                                val rect = image.visibleRect ?: image.rect
-                                doc.inspectorSelection = InspectorSelection(page, image.kind, image.number, rect.copyOf())
-                                doc.viewer.goToPage(page, (rect[1] - 72f).coerceAtLeast(0f))
-                                ctl.sheet = ViewerSheet.None
-                            },
-                        )
-                    }
-                }
-                if (paragraphs.isEmpty() && images.isEmpty() && doc.inspectorErrors[page] == null) {
+                if (entries.isEmpty() && doc.inspectorErrors[page] == null) {
                     item {
                         Text(
                             stringResource(R.string.inspector_empty),
