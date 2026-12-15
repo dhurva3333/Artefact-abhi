@@ -579,10 +579,11 @@ impl Document {
         self.editor.as_ref().and_then(|e| pdfcraft_edit::page_images(&e.cos, page).ok()).unwrap_or_default()
     }
 
-    /// Dictionary-level image/Form metadata, aligned with page_images on the same page.
-    pub fn page_images_metadata(&self, page: usize) -> Vec<Option<PageImageMetadata>> {
-        let Some(editor) = self.editor.as_ref() else { return Vec::new() };
-        self.page_images(page).iter().map(|image| {
+    /// The page's placed images/forms and their dictionary-level metadata, from one inventory pass.
+    pub fn page_images_with_metadata(&self, page: usize) -> (Vec<PageImage>, Vec<Option<PageImageMetadata>>) {
+        let images = self.page_images(page);
+        let Some(editor) = self.editor.as_ref() else { return (images, Vec::new()) };
+        let metadata = images.iter().map(|image| {
             let object_ref = image.object?;
             let object = editor.cos.get(object_ref);
             let pdfcraft_cos::Object::Stream(stream) = object.as_ref() else { return None };
@@ -609,7 +610,8 @@ impl Document {
                     .is_some_and(|value| matches!(value.as_ref(), pdfcraft_cos::Object::Bool(true))),
                 placement_matrix: image.matrix,
             })
-        }).collect()
+        }).collect();
+        (images, metadata)
     }
 
     /// Read-only, bounded content-stream diagnostics for one page.
