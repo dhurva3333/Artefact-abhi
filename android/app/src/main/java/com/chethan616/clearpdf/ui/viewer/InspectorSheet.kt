@@ -96,7 +96,7 @@ private sealed class InspectorItem(val top: Float, val key: String) {
         InspectorItem(paragraph.box[1], "g$generation-text-${paragraph.page}-${paragraph.number}")
 
     data class Artwork(val image: InspectorImage, val generation: Long) :
-        InspectorItem(image.rect[1], "g$generation-image-${image.page}-${image.objectRef ?: image.number}")
+        InspectorItem(image.rect[1], "g$generation-image-${image.page}-${image.objectRef ?: "direct"}-${image.number}")
 
     data class Vector(val path: InspectorVectorPath, val generation: Long) :
         InspectorItem(path.rect[1], "g$generation-vector-${path.page}-${path.number}")
@@ -235,7 +235,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                             }
                             is InspectorItem.Artwork -> {
                                 val image = entry.image
-                                val objectId = "${doc.id}:$generation:$page:${image.kind}:${image.objectRef ?: image.number}"
+                                val objectId = "${doc.id}:$generation:$page:${image.kind}:${image.objectRef ?: "direct"}:${image.number}"
                                 val isSelected = selected?.objectId == objectId
                                 val baseDetail = when {
                                     image.visibleRect == null -> stringResource(R.string.inspector_image_hidden)
