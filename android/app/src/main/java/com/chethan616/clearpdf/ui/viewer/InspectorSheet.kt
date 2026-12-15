@@ -287,7 +287,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                     val start = run.start.coerceIn(0, paragraph.text.length)
                                     val end = run.end.coerceIn(start, paragraph.text.length)
                                     if (end > start) {
-                                        val runText = paragraph.text.substring(start, end).replace('\\n', ' ')
+                                        val runText = paragraph.text.substring(start, end).replace('\n', ' ')
                                         val style = when {
                                             run.bold && run.italic -> "Bold + italic"
                                             run.bold -> "Bold"
