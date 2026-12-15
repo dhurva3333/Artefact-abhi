@@ -2110,41 +2110,50 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 }
             }
         }
-        if (!doc.inspectorVectors.containsKey(page)) {
+        if (!doc.inspectorPaths.containsKey(page)) {
             val result = runCatching {
                 eng.tool("page_vector_segments", mapOf("doc" to doc.id, "page" to page + 1))
             }.getOrNull()
             if (document !== doc || doc.info.generation.toLong() != generation) return
             if (result == null) {
-                errors += "Vector geometry could not be loaded."
+                errors += "Vector path inventory could not be loaded."
             } else {
-                val arr = result.optJSONArray("segments")
+                val arr = result.optJSONArray("paths")
                 if (arr == null) {
-                    errors += "The vector geometry returned an unexpected response."
+                    errors += "The vector path inventory returned an unexpected response."
                 } else {
-                    doc.inspectorVectors[page] = (0 until arr.length()).mapNotNull { index ->
+                    doc.inspectorPaths[page] = (0 until arr.length()).mapNotNull { index ->
                         val item = arr.optJSONObject(index) ?: return@mapNotNull null
-                        val fromJson = item.optJSONArray("from") ?: return@mapNotNull null
-                        val toJson = item.optJSONArray("to") ?: return@mapNotNull null
                         val rectJson = item.optJSONArray("rect") ?: return@mapNotNull null
-                        if (fromJson.length() < 2 || toJson.length() < 2 || rectJson.length() < 4) return@mapNotNull null
-                        val from = FloatArray(2) { k -> fromJson.optDouble(k, Double.NaN).toFloat() }
-                        val to = FloatArray(2) { k -> toJson.optDouble(k, Double.NaN).toFloat() }
+                        if (rectJson.length() < 4) return@mapNotNull null
                         val raw = FloatArray(4) { k -> rectJson.optDouble(k, Double.NaN).toFloat() }
-                        if (!from.all { it.isFinite() } || !to.all { it.isFinite() } || !raw.all { it.isFinite() }) return@mapNotNull null
-                        // A horizontal/vertical line has a zero-height/width bounding box. Expand
-                        // only the hit outline, not the reported endpoints, to keep selection visible.
+                        if (!raw.all { it.isFinite() }) return@mapNotNull null
+                        // Keep zero-width/height path bounds selectable without changing the
+                        // reported PDF geometry.
                         val rect = floatArrayOf(
                             raw[0], raw[1],
                             if (raw[2] - raw[0] < 1f) raw[0] + 1f else raw[2],
                             if (raw[3] - raw[1] < 1f) raw[1] + 1f else raw[3],
                         )
-                        com.chethan616.clearpdf.ui.viewer.InspectorVectorSegment(
+                        val commandArray = item.optJSONArray("commands")
+                        val commands = if (commandArray == null) emptyList() else {
+                            (0 until commandArray.length()).mapNotNull { k -> commandArray.optString(k).takeIf { it.isNotBlank() } }
+                        }
+                        com.chethan616.clearpdf.ui.viewer.InspectorVectorPath(
                             page = page,
-                            number = item.optInt("segment", index + 1),
-                            from = from,
-                            to = to,
+                            number = item.optInt("path", index + 1),
                             rect = rect,
+                            segmentCount = item.optInt("segment_count"),
+                            commands = commands,
+                            paintOperator = item.optString("paint_operator", "?"),
+                            fillRule = item.optString("fill_rule").takeIf { it.isNotBlank() && it != "null" },
+                            strokeColor = item.optString("stroke_color").takeIf { it.isNotBlank() && it != "null" },
+                            fillColor = item.optString("fill_color").takeIf { it.isNotBlank() && it != "null" },
+                            lineWidth = if (item.has("line_width_user_units") && !item.isNull("line_width_user_units")) item.optDouble("line_width_user_units").toFloat() else null,
+                            lineCap = if (item.has("line_cap") && !item.isNull("line_cap")) item.optInt("line_cap") else null,
+                            lineJoin = if (item.has("line_join") && !item.isNull("line_join")) item.optInt("line_join") else null,
+                            dashPattern = item.optString("dash_pattern").takeIf { it.isNotBlank() && it != "null" },
+                            formDepth = item.optInt("form_depth"),
                         )
                     }
                 }
