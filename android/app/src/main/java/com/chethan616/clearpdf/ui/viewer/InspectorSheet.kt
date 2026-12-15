@@ -108,9 +108,15 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                     item { InspectorSectionLabel(stringResource(R.string.inspector_text_section)) }
                     items(paragraphs, key = { "text-${it.page}-${it.number}" }) { paragraph ->
                         val isSelected = selected?.page == page && selected.kind == "text" && selected.number == paragraph.number
+                        val paragraphText = paragraph.text.replace('\n', ' ')
+                        val paragraphTitle = if (paragraphText.isBlank()) {
+                            stringResource(R.string.inspector_text_block, paragraph.number)
+                        } else {
+                            paragraphText
+                        }
                         InspectorRow(
                             icon = LucideIcons.FileText,
-                            title = paragraph.text.replace('\n', ' ').ifBlank { stringResource(R.string.inspector_text_block, paragraph.number) },
+                            title = paragraphTitle,
                             detail = stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt()),
                             selected = isSelected,
                             onClick = {
