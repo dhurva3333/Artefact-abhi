@@ -60,7 +60,7 @@ class OpenDocument(
     val inspectorImages = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorImage>>()
 
     /** Flattened vector geometry segments, including supported nested Form content. */
-    val inspectorPaths = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorVectorSegment>>()
+    val inspectorPaths = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorVectorPath>>()
 
     /** Read-only content-stream operator diagnostics, separate from visible page objects. */
     val inspectorOperators = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorOperator>>()
@@ -133,7 +133,7 @@ class OpenDocument(
         info = newInfo
         if (contentChanged) {
             inspectorImages.clear()
-            inspectorVectors.clear()
+            inspectorPaths.clear()
             inspectorOperators.clear()
             inspectorErrors.clear()
             inspectorSelection = null
