@@ -51,6 +51,18 @@ struct PaintStyle {
     dash_pattern: Option<String>,
 }
 
+fn bounded_preview(mut value: String, limit: usize) -> String {
+    if value.len() > limit {
+        let mut end = limit;
+        while !value.is_char_boundary(end) {
+            end -= 1;
+        }
+        value.truncate(end);
+        value.push('…');
+    }
+    value
+}
+
 fn colour_description(op: &Op) -> String {
     let name = String::from_utf8_lossy(&op.op);
     let numbers = match name.as_ref() {
@@ -59,10 +71,11 @@ fn colour_description(op: &Op) -> String {
         "K" | "k" => op.nums::<4>().map(|v| v.to_vec()),
         _ => None,
     };
-    match numbers {
+    let value = match numbers {
         Some(values) => format!("{name}({})", values.iter().map(|v| format!("{v:.4}")).collect::<Vec<_>>().join(", ")),
         None => format!("{name}{:?}", op.operands),
-    }
+    };
+    bounded_preview(value, 160)
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -342,7 +355,7 @@ impl Walker<'_> {
                 "w" => style.line_width = op.operands.last().and_then(Object::as_f64),
                 "J" => style.line_cap = op.operands.last().and_then(Object::as_int),
                 "j" => style.line_join = op.operands.last().and_then(Object::as_int),
-                "d" => style.dash_pattern = Some(format!("{:?}", op.operands)),
+                "d" => style.dash_pattern = Some(bounded_preview(format!("{:?}", op.operands), 160)),
                 "m" => {
                     if let Some([x, y]) = op.nums::<2>() {
                         path.commands.push("m".into());
