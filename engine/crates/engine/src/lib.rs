@@ -654,7 +654,6 @@ impl Document {
                         decoded.push(Vec::new());
                         // A failed bounded decode may already have consumed its full budget.
                         // Do not retry a succession of hostile streams with the same allowance.
-                        remaining = 0;
                         truncated = true;
                         break;
                     }
