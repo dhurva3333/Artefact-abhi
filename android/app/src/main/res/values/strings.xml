@@ -2038,6 +2038,7 @@
     <string name="pdf_open_tab">Open another PDF</string>
     <string name="pdf_tab_requires_pdf">Choose a PDF file.</string>
     <!-- Page inspector -->
+    <string name="inspector_menu">Inspect page</string>
     <string name="inspector_title">Page inspector</string>
     <string name="inspector_page_count">Page %1$d of %2$d · %3$d elements</string>
     <string name="inspector_pdf_only">The PDF inspector is available for PDF documents.</string>
