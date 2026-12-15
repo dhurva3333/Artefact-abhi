@@ -112,7 +112,7 @@ data class InspectorSelection(
 
 /**
  * Read-only page inventory in Artefact's existing glass sheet. Text paragraphs and placed images
- * reuse the engine's existing inventories; vector rows are flattened geometric segments, not
+ * reuse the engine's existing inventories; vector rows group painted paths whose curves are flattened for bounds, not
  * independently editable PDF objects. Content operators are shown separately as diagnostics.
  */
 @Composable
