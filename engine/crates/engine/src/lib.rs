@@ -661,10 +661,13 @@ impl Document {
             }
         }
         let pieces = pdfcraft_content::Pieces::join(&decoded);
-        let parsed = pieces.parse();
-        let mut operators = Vec::with_capacity(parsed.ops.len().min(MAX_OPERATORS));
-        for (index, op) in parsed.ops.iter().take(MAX_OPERATORS).enumerate() {
-            let (first, last) = pieces.pieces_of(op);
+        // Stream operators instead of materializing the whole parsed page. A hostile stream
+        // containing millions of tiny operators must not allocate an unbounded Vec<Op>.
+        let mut reader = pdfcraft_content::ops(pieces.data());
+        let mut operators = Vec::with_capacity(MAX_OPERATORS.min(1024));
+        for index in 0..MAX_OPERATORS {
+            let Some(op) = reader.next() else { break };
+            let (first, last) = pieces.pieces_of(&op);
             let mut preview = format!("{:?}", op.operands);
             if preview.len() > MAX_PREVIEW {
                 preview.truncate(MAX_PREVIEW);
@@ -680,13 +683,13 @@ impl Document {
                 operands_preview: if first != last { format!("spans streams {}–{}: {preview}", first + 1, last + 1) } else { preview },
             });
         }
-        if parsed.ops.len() > MAX_OPERATORS {
+        if reader.next().is_some() {
             truncated = true;
         }
         Ok(PageContentDiagnostics {
             operators,
-            skipped_bytes: u64::try_from(parsed.skipped).unwrap_or(u64::MAX),
-            ambiguous_inline_images: u32::try_from(parsed.ambiguous_images).unwrap_or(u32::MAX),
+            skipped_bytes: u64::try_from(reader.skipped()).unwrap_or(u64::MAX),
+            ambiguous_inline_images: u32::try_from(reader.ambiguous_images()).unwrap_or(u32::MAX),
             unreadable_streams: unreadable,
             truncated,
         })
