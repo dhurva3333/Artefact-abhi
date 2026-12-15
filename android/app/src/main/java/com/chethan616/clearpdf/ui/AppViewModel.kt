@@ -2112,7 +2112,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         }
         if (!doc.inspectorPaths.containsKey(page)) {
             val result = runCatching {
-                eng.tool("page_vector_segments", mapOf("doc" to doc.id, "page" to page + 1))
+                eng.tool("page_vector_paths", mapOf("doc" to doc.id, "page" to page + 1))
             }.getOrNull()
             if (document !== doc || doc.info.generation.toLong() != generation) return
             if (result == null) {
