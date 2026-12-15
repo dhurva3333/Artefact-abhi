@@ -186,6 +186,7 @@ fn nested_forms_transforms_curves_and_cycles_are_bounded() {
     assert!(geometry.segments.len() > 4 && geometry.segments.len() < 200);
     assert_eq!(geometry.paths.len(), 2);
     assert!(geometry.paths.iter().all(|path| path.form_depth == 1));
+    assert!(geometry.paths.iter().all(|path| path.form_path == ["Nested"]));
     assert_eq!(geometry.paths[0].paint_operator, "S");
     assert_eq!(geometry.paths[0].segments[0], [[100.0, 200.0], [120.0, 200.0]]);
     let d = fixture(&"0 0 m 1 1 l S ".repeat(20_001), "", &[]);
