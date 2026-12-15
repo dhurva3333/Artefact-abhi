@@ -512,23 +512,12 @@ impl Automation {
                 let images: Vec<_> = doc.page_images(page).iter().enumerate().filter(|(_, im)| im.contains(user)).map(|(i, _)| i + 1).collect();
                 json!({"page":page+1,"images":images})
             }
-            "page_vector_segments" => {
+            "page_vector_paths" => {
                 let page = self.page(&a)?;
                 let doc = self.doc(&a)?;
                 let info = &doc.info.pages[page];
                 let geometry = doc.measurement_paths(page).map_err(failed)?;
                 let round = |v: f32| (v as f64 * 100.0).round() / 100.0;
-                let segments: Vec<Value> = geometry.segments.iter().enumerate().map(|(i, segment)| {
-                    let [ax, ay] = info.user_to_view(segment[0][0] as f32, segment[0][1] as f32);
-                    let [bx, by] = info.user_to_view(segment[1][0] as f32, segment[1][1] as f32);
-                    let rect = [round(ax.min(bx)), round(ay.min(by)), round(ax.max(bx)), round(ay.max(by))];
-                    json!({
-                        "segment": i + 1,
-                        "from": [round(ax), round(ay)],
-                        "to": [round(bx), round(by)],
-                        "rect": rect
-                    })
-                }).collect();
                 let paths: Vec<Value> = geometry.paths.iter().enumerate().map(|(i, path)| {
                     let (u, v) = (
                         info.user_to_view(path.rect[0] as f32, path.rect[1] as f32),
@@ -538,7 +527,8 @@ impl Automation {
                         "path": i + 1,
                         "rect": [round(u[0].min(v[0])), round(u[1].min(v[1])), round(u[0].max(v[0])), round(u[1].max(v[1]))],
                         "segment_count": path.segments.len(),
-                        "commands": path.commands,
+                        "commands": path.commands.iter().take(128).collect::<Vec<_>>(),
+                        "commands_truncated": path.commands.len() > 128,
                         "paint_operator": path.paint_operator,
                         "fill_rule": path.fill_rule,
                         "stroke_color": path.stroke_color,
@@ -552,9 +542,7 @@ impl Automation {
                 }).collect();
                 json!({
                     "page": page + 1,
-                    "count": segments.len(),
-                    "segments": segments,
-                    "path_count": paths.len(),
+                    "count": paths.len(),
                     "paths": paths,
                     "truncated": geometry.truncated,
                     "unreadable_streams": geometry.unreadable,
