@@ -92,15 +92,15 @@ data class InspectorOperator(
 )
 
 /** A unified, top-to-bottom row in the page inspector's current inventory. */
-private sealed class InspectorItem(val top: Float, val key: String) {
+private sealed class InspectorItem(val key: String) {
     data class TextBlock(val paragraph: Paragraph, val generation: Long) :
-        InspectorItem(paragraph.box[1], "g$generation-text-${paragraph.page}-${paragraph.number}")
+        InspectorItem("g$generation-text-${paragraph.page}-${paragraph.number}")
 
     data class Artwork(val image: InspectorImage, val generation: Long) :
-        InspectorItem(image.rect[1], "g$generation-image-${image.page}-${image.objectRef ?: "direct"}-${image.number}")
+        InspectorItem("g$generation-image-${image.page}-${image.objectRef ?: "direct"}-${image.number}")
 
     data class Vector(val path: InspectorVectorPath, val generation: Long) :
-        InspectorItem(path.rect[1], "g$generation-vector-${path.page}-${path.number}")
+        InspectorItem("g$generation-vector-${path.page}-${path.number}")
 }
 
 /** The current read-only inspector selection, in displayed page points (top-left origin). */
