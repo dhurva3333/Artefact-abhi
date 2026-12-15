@@ -121,8 +121,17 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                 add(stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt()))
                                 add(stringResource(R.string.inspector_position, paragraph.box[0], paragraph.box[1], paragraph.box[2] - paragraph.box[0], paragraph.box[3] - paragraph.box[1]))
                                 paragraph.color?.let { add(stringResource(R.string.inspector_text_color, it)) }
-                                if (paragraph.runs.isNotEmpty()) {
-                                    add(stringResource(R.string.inspector_style_runs, paragraph.runs.size))
+                                paragraph.runs.take(4).forEach { run ->
+                                    val style = when {
+                                        run.bold && run.italic -> "${stringResource(R.string.inspector_bold)} · ${stringResource(R.string.inspector_italic)}"
+                                        run.bold -> stringResource(R.string.inspector_bold)
+                                        run.italic -> stringResource(R.string.inspector_italic)
+                                        else -> stringResource(R.string.inspector_regular)
+                                    }
+                                    add(stringResource(R.string.inspector_run_range, run.start + 1, run.end) + " · " + style)
+                                }
+                                if (paragraph.runs.size > 4) {
+                                    add(stringResource(R.string.inspector_more_runs, paragraph.runs.size - 4))
                                 }
                             }.joinToString(" · "),
                             selected = isSelected,
