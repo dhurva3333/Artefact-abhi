@@ -461,3 +461,26 @@ fn a_stream_over_the_byte_budget_uses_it_up_once() {
     assert!(g.truncated);
     assert_eq!(g.segments.len(), 1, "the parts before it still snap");
 }
+
+#[test]
+fn vector_path_inventory_groups_paint_and_reports_graphics_state() {
+    let doc = fixture(
+        "1 0 0 RG 0 0 1 rg 2 w 1 J 2 j [3 2] 0 d 10 20 m 30 20 l 20 40 l B*",
+        "",
+        &[],
+    );
+    let geometry = snap::geometry(&doc, 0).unwrap();
+    assert_eq!(geometry.paths.len(), 1);
+    let path = &geometry.paths[0];
+    assert_eq!(path.paint_operator, "B*");
+    assert_eq!(path.fill_rule.as_deref(), Some("even-odd"));
+    assert_eq!(path.stroke_color.as_deref(), Some("RG(1.0000, 0.0000, 0.0000)"));
+    assert_eq!(path.fill_color.as_deref(), Some("rg(0.0000, 0.0000, 1.0000)"));
+    assert_eq!(path.line_width, Some(2.0));
+    assert_eq!(path.line_cap, Some(1));
+    assert_eq!(path.line_join, Some(2));
+    assert!(path.dash_pattern.as_deref().is_some_and(|value| value.contains("3") && value.contains("2")));
+    assert_eq!(path.commands, vec!["m", "l", "l"]);
+    assert_eq!(path.segments.len(), 3);
+    assert_eq!(path.rect, [10.0, 20.0, 30.0, 40.0]);
+}
