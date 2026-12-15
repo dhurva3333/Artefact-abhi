@@ -588,8 +588,7 @@ impl Automation {
                 let doc = self.doc(&a)?;
                 let info = &doc.info.pages[page];
                 let r = |x: f32| (x as f64 * 100.0).round() / 100.0;
-                let images = doc.page_images(page);
-                let metadata = doc.page_images_metadata(page);
+                let (images, metadata) = doc.page_images_with_metadata(page);
                 let list: Vec<Value> = images.iter().enumerate().map(|(i, im)| {
                     let (u, v) = (info.user_to_view(im.rect[0] as f32, im.rect[1] as f32), info.user_to_view(im.rect[2] as f32, im.rect[3] as f32));
                     let visible = im.visible_rect.map(|rect| {
