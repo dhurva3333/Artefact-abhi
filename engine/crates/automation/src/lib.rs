@@ -529,14 +529,37 @@ impl Automation {
                         "rect": rect
                     })
                 }).collect();
+                let paths: Vec<Value> = geometry.paths.iter().enumerate().map(|(i, path)| {
+                    let (u, v) = (
+                        info.user_to_view(path.rect[0] as f32, path.rect[1] as f32),
+                        info.user_to_view(path.rect[2] as f32, path.rect[3] as f32),
+                    );
+                    json!({
+                        "path": i + 1,
+                        "rect": [round(u[0].min(v[0])), round(u[1].min(v[1])), round(u[0].max(v[0])), round(u[1].max(v[1]))],
+                        "segment_count": path.segments.len(),
+                        "commands": path.commands,
+                        "paint_operator": path.paint_operator,
+                        "fill_rule": path.fill_rule,
+                        "stroke_color": path.stroke_color,
+                        "fill_color": path.fill_color,
+                        "line_width_user_units": path.line_width,
+                        "line_cap": path.line_cap,
+                        "line_join": path.line_join,
+                        "dash_pattern": path.dash_pattern,
+                        "form_depth": path.form_depth
+                    })
+                }).collect();
                 json!({
                     "page": page + 1,
                     "count": segments.len(),
                     "segments": segments,
+                    "path_count": paths.len(),
+                    "paths": paths,
                     "truncated": geometry.truncated,
                     "unreadable_streams": geometry.unreadable,
                     "coordinate_space": "displayed_page_points_top_left",
-                    "note": "Segments are flattened vector geometry, including supported nested Form content; they are not individual PDF painting objects."
+                    "note": "Path bounds are over flattened geometry; clip-path intersections are not applied. Nested Form content is included and grouped by its painting operator."
                 })
             }
             "page_content_operators" => {
