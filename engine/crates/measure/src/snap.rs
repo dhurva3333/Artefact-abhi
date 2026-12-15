@@ -1,6 +1,6 @@
 //! Bounded path extraction and snapping in PDF user space, including nested Form XObjects.
 use crate::{Point, Result, check_points, distance, invalid};
-use pdfcraft_content::{Matrix, Op, parse};
+use pdfcraft_content::{Matrix, Op, ops};
 use pdfcraft_cos::{Dict, Document, ObjRef, Object};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -332,7 +332,7 @@ impl Walker<'_> {
             let (x, y) = m.apply(x, y);
             [x, y]
         };
-        for op in parse(data).ops {
+        for op in ops(data) {
             if self.geometry.segments.len().saturating_add(path.segments.len()) >= MAX_SEGMENTS
                 || self.geometry.targets().saturating_add(path.targets()) >= MAX_TARGETS
             {
