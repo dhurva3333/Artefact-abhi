@@ -238,7 +238,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                     item { InspectorSectionLabel("PDF drawing operators · read-only") }
                     items(operators, key = { "operator-${it.page}-${it.number}" }) { op ->
                         InspectorRow(
-                            icon = LucideIcons.Code,
+                            icon = LucideIcons.CodeXml,
                             title = "${op.name} · stream ${op.stream} · #${op.number}",
                             detail = "Bytes ${op.start}–${op.end} · ${op.operandCount} operands · ${op.operands}",
                             selected = false,
