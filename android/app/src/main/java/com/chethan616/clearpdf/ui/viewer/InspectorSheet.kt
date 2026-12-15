@@ -153,7 +153,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (entries.isNotEmpty()) {
-                    item { InspectorSectionLabel("Objects") }
+                    item { InspectorSectionLabel(stringResource(R.string.inspector_objects_section)) }
                     items(entries, key = { it.key }) { entry ->
                         when (entry) {
                             is InspectorItem.TextBlock -> {
@@ -195,10 +195,10 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                             is InspectorItem.Vector -> {
                                 val segment = entry.segment
                                 val isSelected = selected?.page == page && selected.kind == "vector" && selected.number == segment.number
-                                val detail = "From (${segment.from[0]}, ${segment.from[1]}) to (${segment.to[0]}, ${segment.to[1]}) · ${segment.rect[2] - segment.rect[0]} × ${segment.rect[3] - segment.rect[1]} pt"
+                                val detail = stringResource(R.string.inspector_vector_details, segment.from[0], segment.from[1], segment.to[0], segment.to[1], segment.rect[2] - segment.rect[0], segment.rect[3] - segment.rect[1])
                                 InspectorRow(
                                     icon = LucideIcons.Pencil,
-                                    title = "Vector segment ${segment.number}",
+                                    title = stringResource(R.string.inspector_vector_segment, segment.number),
                                     detail = detail,
                                     selected = isSelected,
                                     onClick = {
@@ -256,12 +256,12 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                     }
                 }
                 if (operators.isNotEmpty()) {
-                    item { InspectorSectionLabel("PDF drawing operators · read-only") }
+                    item { InspectorSectionLabel(stringResource(R.string.inspector_operator_section)) }
                     items(operators, key = { "operator-${it.page}-${it.number}" }) { op ->
                         InspectorRow(
                             icon = LucideIcons.CodeXml,
-                            title = "${op.name} · stream ${op.stream} · #${op.number}",
-                            detail = "Bytes ${op.start}–${op.end} · ${op.operandCount} operands · ${op.operands}",
+                            title = stringResource(R.string.inspector_operator_title, op.name, op.stream, op.number),
+                            detail = stringResource(R.string.inspector_operator_details, op.start, op.end, op.operandCount, op.operands),
                             selected = false,
                             enabled = false,
                             onClick = {},
