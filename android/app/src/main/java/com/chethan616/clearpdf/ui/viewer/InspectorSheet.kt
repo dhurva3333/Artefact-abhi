@@ -15,6 +15,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.ui.res.stringResource
+import com.chethan616.clearpdf.R
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,21 +80,21 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
     val selected = doc.inspectorSelection
 
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.88f) {
-        SheetBackHeader("Page inspector", onBack = { ctl.sheet = ViewerSheet.None })
+        SheetBackHeader(stringResource(R.string.inspector_title), onBack = { ctl.sheet = ViewerSheet.None })
         Text(
-            "Page ${page + 1} of ${doc.pageCount} · ${paragraphs.size + images.size} elements",
+            stringResource(R.string.inspector_page_count, page + 1, doc.pageCount, paragraphs.size + images.size),
             style = ClearType.Caption,
             color = clear.inkSoft,
             modifier = Modifier.padding(start = 22.dp, end = 22.dp, bottom = 8.dp),
         )
         if (doc.isOffice) {
-            Text("The PDF inspector is available for PDF documents.", color = clear.inkSoft, modifier = Modifier.padding(22.dp))
+            Text(stringResource(R.string.inspector_pdf_only), color = clear.inkSoft, modifier = Modifier.padding(22.dp))
         } else if (!loaded) {
-            Text("Reading page elements…", color = clear.inkSoft, modifier = Modifier.padding(22.dp))
+            Text(stringResource(R.string.inspector_loading), color = clear.inkSoft, modifier = Modifier.padding(22.dp))
         } else {
             doc.inspectorErrors[page]?.let { error ->
                 Text(
-                    "Some page elements could not be inspected. $error",
+                    stringResource(R.string.inspector_partial_error, error),
                     style = ClearType.Caption,
                     color = Candy.Sky,
                     modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp),
@@ -103,13 +105,13 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                 verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 if (paragraphs.isNotEmpty()) {
-                    item { InspectorSectionLabel("TEXT") }
+                    item { InspectorSectionLabel(stringResource(R.string.inspector_text_section)) }
                     items(paragraphs, key = { "text-${it.page}-${it.number}" }) { paragraph ->
                         val isSelected = selected?.page == page && selected.kind == "text" && selected.number == paragraph.number
                         InspectorRow(
                             icon = LucideIcons.FileText,
-                            title = paragraph.text.replace('\n', ' ').ifBlank { "Text block ${paragraph.number}" },
-                            detail = "${paragraph.font} · ${paragraph.size.toInt()} pt",
+                            title = paragraph.text.replace('\n', ' ').ifBlank { stringResource(R.string.inspector_text_block, paragraph.number) },
+                            detail = stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt()),
                             selected = isSelected,
                             onClick = {
                                 doc.inspectorSelection = InspectorSelection(page, "text", paragraph.number, paragraph.box.copyOf())
@@ -120,19 +122,19 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                     }
                 }
                 if (images.isNotEmpty()) {
-                    item { InspectorSectionLabel("IMAGES & FORM ARTWORK") }
+                    item { InspectorSectionLabel(stringResource(R.string.inspector_images_section)) }
                     items(images, key = { "image-${it.page}-${it.number}" }) { image ->
                         val isSelected = selected?.page == page && selected.kind == image.kind && selected.number == image.number
                         val detail = when {
-                            image.visibleRect == null -> "Not visible · clipped by page content"
-                            image.kind == "form" -> "Form artwork · grouped PDF object"
-                            image.pixelWidth > 0 && image.pixelHeight > 0 -> "${image.pixelWidth} × ${image.pixelHeight} px"
-                            else -> "Raster image"
+                            image.visibleRect == null -> stringResource(R.string.inspector_image_hidden)
+                            image.kind == "form" -> stringResource(R.string.inspector_form_artwork)
+                            image.pixelWidth > 0 && image.pixelHeight > 0 -> stringResource(R.string.inspector_pixel_dimensions, image.pixelWidth, image.pixelHeight)
+                            else -> stringResource(R.string.inspector_raster_image)
                         }
                         InspectorRow(
                             icon = LucideIcons.Images,
-                            title = image.resourceName?.let { "${image.kind.replaceFirstChar { it.uppercase() }} · $it" }
-                                ?: "${image.kind.replaceFirstChar { it.uppercase() }} #${image.number}",
+                            title = image.resourceName?.let { stringResource(R.string.inspector_named_image, image.kind.replaceFirstChar { it.uppercase() }, it) }
+                                ?: stringResource(R.string.inspector_numbered_image, image.kind.replaceFirstChar { it.uppercase() }, image.number),
                             detail = detail,
                             selected = isSelected,
                             enabled = image.visibleRect != null,
@@ -148,7 +150,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                 if (paragraphs.isEmpty() && images.isEmpty() && doc.inspectorErrors[page] == null) {
                     item {
                         Text(
-                            "No text or image objects were found on this page.",
+                            stringResource(R.string.inspector_empty),
                             style = ClearType.Body,
                             color = clear.inkSoft,
                             modifier = Modifier.padding(horizontal = 22.dp, vertical = 18.dp),
@@ -158,7 +160,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                 item {
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        "V1 shows text, raster images and grouped Form artwork. Vector paths and raw PDF operators are not exposed here yet.",
+                        stringResource(R.string.inspector_v1_scope),
                         style = ClearType.Caption,
                         color = clear.inkSoft,
                         modifier = Modifier.padding(horizontal = 22.dp, vertical = 10.dp),
@@ -214,6 +216,6 @@ private fun InspectorRow(
                 maxLines = 1,
             )
         }
-        if (selected) Text("Selected", style = ClearType.Caption, color = Candy.Sky)
+        if (selected) Text(stringResource(R.string.inspector_selected), style = ClearType.Caption, color = Candy.Sky)
     }
 }
