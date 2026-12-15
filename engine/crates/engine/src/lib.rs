@@ -630,9 +630,9 @@ impl Document {
             return Ok(PageContentDiagnostics { operators: Vec::new(), skipped_bytes: 0, ambiguous_inline_images: 0, unreadable_streams: 0, truncated: false });
         };
         let resolved = editor.cos.resolve(contents);
-        let parts = match resolved.as_ref() {
-            pdfcraft_cos::Object::Array(items) => items.clone(),
-            pdfcraft_cos::Object::Stream(_) => vec![contents.clone()],
+        let parts: &[pdfcraft_cos::Object] = match resolved.as_ref() {
+            pdfcraft_cos::Object::Array(items) => items,
+            pdfcraft_cos::Object::Stream(_) => std::slice::from_ref(contents),
             _ => return Ok(PageContentDiagnostics { operators: Vec::new(), skipped_bytes: 0, ambiguous_inline_images: 0, unreadable_streams: 1, truncated: false }),
         };
         let mut decoded: Vec<Vec<u8>> = Vec::with_capacity(parts.len().min(MAX_STREAMS));
