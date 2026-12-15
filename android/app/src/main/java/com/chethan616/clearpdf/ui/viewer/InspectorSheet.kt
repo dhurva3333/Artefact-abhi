@@ -199,18 +199,23 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                 val fontDetail = stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt())
                                 val positionDetail = stringResource(R.string.inspector_position, paragraph.box[0], paragraph.box[1], paragraph.box[2] - paragraph.box[0], paragraph.box[3] - paragraph.box[1])
                                 val colorDetail = if (paragraph.color != null) stringResource(R.string.inspector_text_color, paragraph.color) else null
-                                val firstRun = paragraph.runs.firstOrNull()
-                                val runDetail = if (firstRun == null) null else {
+                                val runDetails = paragraph.runs.mapNotNull { run ->
+                                    val start = run.start.coerceIn(0, paragraph.text.length)
+                                    val end = run.end.coerceIn(start, paragraph.text.length)
+                                    if (end <= start) return@mapNotNull null
+                                    val runText = paragraph.text.substring(start, end).replace('\n', ' ')
                                     val style = when {
-                                        firstRun.bold && firstRun.italic -> "${stringResource(R.string.inspector_bold)} · ${stringResource(R.string.inspector_italic)}"
-                                        firstRun.bold -> stringResource(R.string.inspector_bold)
-                                        firstRun.italic -> stringResource(R.string.inspector_italic)
-                                        else -> stringResource(R.string.inspector_regular)
+                                        run.bold && run.italic -> "Bold + italic"
+                                        run.bold -> "Bold"
+                                        run.italic -> "Italic"
+                                        else -> "Regular"
                                     }
-                                    stringResource(R.string.inspector_run_range, firstRun.start + 1, firstRun.end) + " · " + style
+                                    "Run ${start + 1}–${end}: \"$runText\" ($style)"
                                 }
-                                val moreRuns = if (paragraph.runs.size > 1) stringResource(R.string.inspector_more_runs, paragraph.runs.size - 1) else null
-                                val paragraphDetail = listOf(fontDetail, positionDetail, colorDetail, runDetail, moreRuns).filterNotNull().joinToString(" · ")
+                                val paragraphDetail = listOf(fontDetail, positionDetail, colorDetail)
+                                    .filterNotNull()
+                                    .plus(runDetails)
+                                    .joinToString(" · ")
                                 InspectorRow(
                                     icon = LucideIcons.FileText,
                                     title = paragraphTitle,
