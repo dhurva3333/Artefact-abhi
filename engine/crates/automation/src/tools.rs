@@ -1336,6 +1336,14 @@ pub fn tools() -> Vec<ToolDef> {
             .ro()
             .cmd("edit.edit_text")
             .with(schema(json!({"doc":doc(),"page":{"type":"integer","minimum":1},"point":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}}), &["doc","page","point"])),
+        t("page_vector_segments", "Inspect vector geometry", "List bounded vector line/curve segments on a page in displayed top-left-origin points. Includes supported nested Form artwork and reports truncation or unreadable streams. Segments are geometric diagnostics, not independently editable PDF objects.")
+            .ro()
+            .cmd("edit.edit_text")
+            .with(schema(json!({ "doc": doc(), "page": { "type": "integer", "minimum": 1 } }), &["doc", "page"])),
+        t("page_content_operators", "Inspect PDF drawing operators", "List decoded page content-stream operators in execution order, with source stream number, joined byte offsets, operator name, operand count and a bounded operand preview. Reports skipped bytes, ambiguous inline images, unreadable streams and truncation. Read-only diagnostics; operators are not independent visible objects.")
+            .ro()
+            .cmd("edit.edit_text")
+            .with(schema(json!({ "doc": doc(), "page": { "type": "integer", "minimum": 1 } }), &["doc", "page"])),
         t("page_images", "List page images", "The raster images and grouped Form artwork a page draws (Edit a PDF): number, full placement rect and visible_rect after page/path clipping (top-left-origin points; null if fully hidden), kind (image/form), pixel size ([0,0] for forms) and resource name. Forms include nested graphics and are edited as a whole. Numbers count forms and images together in drawing order, so a page with forms numbers its images differently than before forms were listed: always take numbers from a fresh page_images call.")
             .ro()
             .cmd("edit.edit_text")
