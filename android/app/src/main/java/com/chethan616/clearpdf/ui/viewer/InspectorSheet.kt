@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -136,7 +137,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
         paragraphs.forEach { add(InspectorItem.TextBlock(it, generation)) }
         images.forEach { add(InspectorItem.Artwork(it, generation)) }
         vectors.forEach { add(InspectorItem.Vector(it, generation)) }
-    }.sortedBy { it.top }
+    }
     val selected = doc.inspectorSelection
 
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.88f) {
@@ -166,7 +167,21 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
             ) {
                 if (entries.isNotEmpty()) {
                     item { InspectorSectionLabel(stringResource(R.string.inspector_objects_section)) }
-                    items(entries, key = { it.key }) { entry ->
+                    itemsIndexed(entries, key = { _, entry -> entry.key }) { index, entry ->
+                        val previous = entries.getOrNull(index - 1)
+                        val startsSection = when (entry) {
+                            is InspectorItem.TextBlock -> previous !is InspectorItem.TextBlock
+                            is InspectorItem.Artwork -> previous !is InspectorItem.Artwork
+                            is InspectorItem.Vector -> previous !is InspectorItem.Vector
+                        }
+                        if (startsSection) {
+                            val label = when (entry) {
+                                is InspectorItem.TextBlock -> stringResource(R.string.inspector_text_section)
+                                is InspectorItem.Artwork -> stringResource(R.string.inspector_images_section)
+                                is InspectorItem.Vector -> stringResource(R.string.inspector_vector_paths_section)
+                            }
+                            InspectorSectionLabel(label)
+                        }
                         when (entry) {
                             is InspectorItem.TextBlock -> {
                                 val paragraph = entry.paragraph
