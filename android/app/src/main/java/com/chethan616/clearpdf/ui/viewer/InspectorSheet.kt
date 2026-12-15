@@ -278,6 +278,32 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                         ctl.sheet = ViewerSheet.None
                                     },
                                 )
+
+                                // Style runs are separate inspector entries, not merely appended
+                                // to the paragraph summary. Their offsets are editor-character
+                                // offsets (not PDF glyph indices), so keep them informational
+                                // until the engine exposes a reliable character-to-glyph map.
+                                paragraph.runs.forEachIndexed { runIndex, run ->
+                                    val start = run.start.coerceIn(0, paragraph.text.length)
+                                    val end = run.end.coerceIn(start, paragraph.text.length)
+                                    if (end > start) {
+                                        val runText = paragraph.text.substring(start, end).replace('\\n', ' ')
+                                        val style = when {
+                                            run.bold && run.italic -> "Bold + italic"
+                                            run.bold -> "Bold"
+                                            run.italic -> "Italic"
+                                            else -> "Regular"
+                                        }
+                                        InspectorRow(
+                                            icon = LucideIcons.Type,
+                                            title = runText.ifBlank { "Text run ${runIndex + 1}" },
+                                            detail = "Run ${runIndex + 1} · Characters ${start + 1}–${end} · $style · ${paragraph.font} · ${paragraph.size} pt",
+                                            selected = false,
+                                            enabled = false,
+                                            onClick = {},
+                                        )
+                                    }
+                                }
                             }
                             is InspectorItem.Vector -> {
                                 val path = entry.path
