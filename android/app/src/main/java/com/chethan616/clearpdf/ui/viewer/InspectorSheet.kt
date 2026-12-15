@@ -92,14 +92,14 @@ data class InspectorOperator(
 
 /** A unified, top-to-bottom row in the page inspector's current inventory. */
 private sealed class InspectorItem(val top: Float, val key: String) {
-    data class TextBlock(val paragraph: Paragraph) :
-        InspectorItem(paragraph.box[1], "text-${paragraph.page}-${paragraph.number}")
+    data class TextBlock(val paragraph: Paragraph, val generation: Long) :
+        InspectorItem(paragraph.box[1], "g$generation-text-${paragraph.page}-${paragraph.number}")
 
-    data class Artwork(val image: InspectorImage) :
-        InspectorItem(image.rect[1], "image-${image.page}-${image.number}")
+    data class Artwork(val image: InspectorImage, val generation: Long) :
+        InspectorItem(image.rect[1], "g$generation-image-${image.page}-${image.objectRef ?: image.number}")
 
-    data class Vector(val path: InspectorVectorPath) :
-        InspectorItem(path.rect[1], "vector-${path.page}-${path.number}")
+    data class Vector(val path: InspectorVectorPath, val generation: Long) :
+        InspectorItem(path.rect[1], "g$generation-vector-${path.page}-${path.number}")
 }
 
 /** The current read-only inspector selection, in displayed page points (top-left origin). */
@@ -108,6 +108,8 @@ data class InspectorSelection(
     val kind: String,
     val number: Int,
     val rect: FloatArray,
+    /** Stable only for this document generation; edits invalidate the whole page inventory. */
+    val objectId: String = "$page:$kind:$number",
 )
 
 /**
@@ -129,10 +131,11 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
     val images = doc.inspectorImages[page].orEmpty().filter { it.rect.isValidInspectorRect() }
     val vectors = doc.inspectorPaths[page].orEmpty().filter { it.rect.isValidInspectorRect() }
     val operators = doc.inspectorOperators[page].orEmpty()
+    val generation = doc.info.generation.toLong()
     val entries = buildList<InspectorItem> {
-        paragraphs.forEach { add(InspectorItem.TextBlock(it)) }
-        images.forEach { add(InspectorItem.Artwork(it)) }
-        vectors.forEach { add(InspectorItem.Vector(it)) }
+        paragraphs.forEach { add(InspectorItem.TextBlock(it, generation)) }
+        images.forEach { add(InspectorItem.Artwork(it, generation)) }
+        vectors.forEach { add(InspectorItem.Vector(it, generation)) }
     }.sortedBy { it.top }
     val selected = doc.inspectorSelection
 
@@ -167,7 +170,8 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                         when (entry) {
                             is InspectorItem.TextBlock -> {
                                 val paragraph = entry.paragraph
-                                val isSelected = selected?.page == page && selected.kind == "text" && selected.number == paragraph.number
+                                val objectId = "${doc.id}:$generation:$page:text:${paragraph.number}"
+                                val isSelected = selected?.objectId == objectId
                                 val paragraphText = paragraph.text.replace('\n', ' ')
                                 val paragraphTitle = if (paragraphText.isBlank()) {
                                     stringResource(R.string.inspector_text_block, paragraph.number)
@@ -195,7 +199,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                     detail = paragraphDetail,
                                     selected = isSelected,
                                     onClick = {
-                                        doc.inspectorSelection = InspectorSelection(page, "text", paragraph.number, paragraph.box.copyOf())
+                                        doc.inspectorSelection = InspectorSelection(page, "text", paragraph.number, paragraph.box.copyOf(), objectId)
                                         doc.viewer.goToPage(page, (paragraph.box[1] - 72f).coerceAtLeast(0f))
                                         ctl.sheet = ViewerSheet.None
                                     },
@@ -203,7 +207,8 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                             }
                             is InspectorItem.Vector -> {
                                 val path = entry.path
-                                val isSelected = selected?.page == page && selected.kind == "vector-path" && selected.number == path.number
+                                val objectId = "${doc.id}:$generation:$page:vector-path:${path.number}"
+                                val isSelected = selected?.objectId == objectId
                                 val detail = buildList {
                                     add("${path.paintOperator} · ${path.segmentCount} segments · ${path.commands.joinToString(" ")}")
                                     path.fillRule?.let { add("Fill rule $it") }
@@ -222,7 +227,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                     detail = detail,
                                     selected = isSelected,
                                     onClick = {
-                                        doc.inspectorSelection = InspectorSelection(page, "vector-path", path.number, path.rect.copyOf())
+                                        doc.inspectorSelection = InspectorSelection(page, "vector-path", path.number, path.rect.copyOf(), objectId)
                                         doc.viewer.goToPage(page, (path.rect[1] - 72f).coerceAtLeast(0f))
                                         ctl.sheet = ViewerSheet.None
                                     },
@@ -230,7 +235,8 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                             }
                             is InspectorItem.Artwork -> {
                                 val image = entry.image
-                                val isSelected = selected?.page == page && selected.kind == image.kind && selected.number == image.number
+                                val objectId = "${doc.id}:$generation:$page:${image.kind}:${image.objectRef ?: image.number}"
+                                val isSelected = selected?.objectId == objectId
                                 val baseDetail = when {
                                     image.visibleRect == null -> stringResource(R.string.inspector_image_hidden)
                                     image.kind == "form" -> stringResource(R.string.inspector_form_artwork)
@@ -266,7 +272,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                     enabled = image.visibleRect != null,
                                     onClick = {
                                         val selectedRect = image.visibleRect ?: image.rect
-                                        doc.inspectorSelection = InspectorSelection(page, image.kind, image.number, selectedRect.copyOf())
+                                        doc.inspectorSelection = InspectorSelection(page, image.kind, image.number, selectedRect.copyOf(), objectId)
                                         doc.viewer.goToPage(page, (selectedRect[1] - 72f).coerceAtLeast(0f))
                                         ctl.sheet = ViewerSheet.None
                                     },
