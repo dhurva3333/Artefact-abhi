@@ -1336,7 +1336,7 @@ pub fn tools() -> Vec<ToolDef> {
             .ro()
             .cmd("edit.edit_text")
             .with(schema(json!({"doc":doc(),"page":{"type":"integer","minimum":1},"point":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}}), &["doc","page","point"])),
-        t("page_vector_segments", "Inspect vector paths", "List bounded painted vector paths grouped by painting operator, with flattened segments, bounds, path commands, fill rule, stroke/fill colour operators, line width, cap, join, dash pattern and nested Form depth. Also returns flattened segments for geometry diagnostics. Bounds use flattened curves; clipping intersections are not applied. These are read-only diagnostics, not independently editable objects.")
+        t("page_vector_paths", "Inspect vector paths", "List bounded painted vector paths grouped by painting operator, with flattened segments, bounds, path commands, fill rule, stroke/fill colour operators, line width, cap, join, dash pattern and nested Form depth. Also returns flattened segments for geometry diagnostics. Bounds use flattened curves; clipping intersections are not applied. These are read-only diagnostics, not independently editable objects.")
             .ro()
             .cmd("edit.edit_text")
             .with(schema(json!({ "doc": doc(), "page": { "type": "integer", "minimum": 1 } }), &["doc", "page"])),
