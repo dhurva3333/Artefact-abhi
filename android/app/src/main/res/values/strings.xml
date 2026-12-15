@@ -2044,6 +2044,12 @@
     <string name="inspector_pdf_only">The PDF inspector is available for PDF documents.</string>
     <string name="inspector_loading">Reading page elements…</string>
     <string name="inspector_partial_error">Some page elements could not be inspected. %1$s</string>
+    <string name="inspector_objects_section">PAGE OBJECTS</string>
+    <string name="inspector_vector_segment">Vector segment %1$d</string>
+    <string name="inspector_vector_details">From (%1$.1f, %2$.1f) to (%3$.1f, %4$.1f) · %5$.1f × %6$.1f pt</string>
+    <string name="inspector_operator_section">PDF DRAWING OPERATORS · READ-ONLY</string>
+    <string name="inspector_operator_title">%1$s · stream %2$d · #%3$d</string>
+    <string name="inspector_operator_details">Bytes %1$d–%2$d · %3$d operands · %4$s</string>
     <string name="inspector_text_section">TEXT</string>
     <string name="inspector_text_block">Text block %1$d</string>
     <string name="inspector_font_size">%1$s · %2$d pt</string>
@@ -2061,7 +2067,7 @@
     <string name="inspector_raster_image">Raster image</string>
     <string name="inspector_named_image">%1$s · %2$s</string>
     <string name="inspector_numbered_image">%1$s #%2$d</string>
-    <string name="inspector_empty">No text or image objects were found on this page.</string>
-    <string name="inspector_v1_scope">V1 shows text, raster images and grouped Form artwork. Vector paths and raw PDF operators are not exposed here yet.</string>
+    <string name="inspector_empty">No inspectable page objects or drawing operators were found.</string>
+    <string name="inspector_v1_scope">Shows text blocks, raster images, grouped Form artwork, flattened vector geometry and read-only content-stream operators. Vector segments are not independent editable objects; operator offsets refer to joined decoded streams.</string>
     <string name="inspector_selected">Selected</string>
 </resources>
