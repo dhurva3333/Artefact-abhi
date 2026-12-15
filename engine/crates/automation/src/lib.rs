@@ -512,6 +512,54 @@ impl Automation {
                 let images: Vec<_> = doc.page_images(page).iter().enumerate().filter(|(_, im)| im.contains(user)).map(|(i, _)| i + 1).collect();
                 json!({"page":page+1,"images":images})
             }
+            "page_vector_segments" => {
+                let page = self.page(&a)?;
+                let doc = self.doc(&a)?;
+                let info = &doc.info.pages[page];
+                let geometry = doc.measurement_paths(page).map_err(failed)?;
+                let round = |v: f32| (v as f64 * 100.0).round() / 100.0;
+                let segments: Vec<Value> = geometry.segments.iter().enumerate().map(|(i, segment)| {
+                    let [ax, ay] = info.user_to_view(segment[0][0] as f32, segment[0][1] as f32);
+                    let [bx, by] = info.user_to_view(segment[1][0] as f32, segment[1][1] as f32);
+                    let rect = [round(ax.min(bx)), round(ay.min(by)), round(ax.max(bx)), round(ay.max(by))];
+                    json!({
+                        "segment": i + 1,
+                        "from": [round(ax), round(ay)],
+                        "to": [round(bx), round(by)],
+                        "rect": rect
+                    })
+                }).collect();
+                json!({
+                    "page": page + 1,
+                    "count": segments.len(),
+                    "segments": segments,
+                    "truncated": geometry.truncated,
+                    "unreadable_streams": geometry.unreadable,
+                    "coordinate_space": "displayed_page_points_top_left",
+                    "note": "Segments are flattened vector geometry, including supported nested Form content; they are not individual PDF painting objects."
+                })
+            }
+            "page_content_operators" => {
+                let page = self.page(&a)?;
+                let diagnostics = self.doc(&a)?.page_content_diagnostics(page).map_err(failed)?;
+                json!({
+                    "page": page + 1,
+                    "count": diagnostics.operators.len(),
+                    "operators": diagnostics.operators.iter().map(|op| json!({
+                        "stream": op.stream,
+                        "index": op.index,
+                        "start": op.start,
+                        "end": op.end,
+                        "name": op.name,
+                        "operand_count": op.operand_count,
+                        "operands": op.operands_preview
+                    })).collect::<Vec<_>>(),
+                    "skipped_bytes": diagnostics.skipped_bytes,
+                    "ambiguous_inline_images": diagnostics.ambiguous_inline_images,
+                    "unreadable_streams": diagnostics.unreadable_streams,
+                    "truncated": diagnostics.truncated
+                })
+            }
             "page_images" => {
                 let page = self.page(&a)?;
                 let doc = self.doc(&a)?;
