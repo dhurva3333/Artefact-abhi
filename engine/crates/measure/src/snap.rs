@@ -36,6 +36,8 @@ pub struct Geometry {
     pub paths: Vec<VectorPath>,
     pub endpoints: Vec<Point>,
     pub midpoints: Vec<Point>,
+    /// Path-construction operator names while this value is used as a path accumulator.
+    commands: Vec<String>,
     /// A limit stopped extraction early (segments, paths, targets, bytes, streams, nesting).
     pub truncated: bool,
     /// Content streams that couldn't be decoded and were skipped.
