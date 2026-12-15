@@ -109,13 +109,16 @@ jobs:
           done
           exit 1
 
-      - name: Build and unit-test
+      - name: Assemble debug APK
+        id: build
         working-directory: android
-        run: gradle assembleDebug testDebugUnitTest -Partefact.abis=arm64-v8a --no-daemon --no-configuration-cache
+        run: gradle assembleDebug -Partefact.abis=arm64-v8a --no-daemon --no-configuration-cache
 
+      # Check the APK immediately after assembly, independently of the unit-test result.
       # Artefact is offline: the built app must ask for no network access, nor for the storage and
-      # phone-state permissions a library's manifest can drag in unasked
+      # phone-state permissions a library's manifest can drag in unasked.
       - name: The app stays offline
+        if: steps.build.outcome == 'success'
         run: |
           aapt2="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n 1)aapt2"
           perms="$("$aapt2" dump permissions android/app/build/outputs/apk/debug/*.apk)"
@@ -125,7 +128,22 @@ jobs:
             exit 1
           fi
 
+      - name: Run Android unit tests
+        working-directory: android
+        run: |
+          for attempt in 1 2; do
+            gradle testDebugUnitTest -Partefact.abis=arm64-v8a --no-daemon --no-configuration-cache && exit 0
+            if [ "$attempt" -eq 1 ]; then
+              echo "Unit tests failed; retrying once in case a remote test dependency was temporarily unavailable."
+              sleep 20
+            fi
+          done
+          exit 1
+
+      # Keep the installable APK available for device testing even when a separate unit test fails.
+      # The overall CI run still reports failure if the unit tests fail.
       - uses: actions/upload-artifact@v7
+        if: always() && steps.build.outcome == 'success'
         with:
           name: debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
