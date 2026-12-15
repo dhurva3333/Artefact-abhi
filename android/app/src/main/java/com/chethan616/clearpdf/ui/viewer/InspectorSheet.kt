@@ -131,10 +131,15 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                             image.pixelWidth > 0 && image.pixelHeight > 0 -> stringResource(R.string.inspector_pixel_dimensions, image.pixelWidth, image.pixelHeight)
                             else -> stringResource(R.string.inspector_raster_image)
                         }
+                        val imageKind = image.kind.replaceFirstChar { it.uppercase() }
+                        val imageTitle = if (image.resourceName != null) {
+                            stringResource(R.string.inspector_named_image, imageKind, image.resourceName)
+                        } else {
+                            stringResource(R.string.inspector_numbered_image, imageKind, image.number)
+                        }
                         InspectorRow(
                             icon = LucideIcons.Images,
-                            title = image.resourceName?.let { stringResource(R.string.inspector_named_image, image.kind.replaceFirstChar { it.uppercase() }, it) }
-                                ?: stringResource(R.string.inspector_numbered_image, image.kind.replaceFirstChar { it.uppercase() }, image.number),
+                            title = imageTitle,
                             detail = detail,
                             selected = isSelected,
                             enabled = image.visibleRect != null,
