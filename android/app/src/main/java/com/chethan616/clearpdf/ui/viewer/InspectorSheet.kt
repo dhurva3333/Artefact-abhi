@@ -197,7 +197,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                 val isSelected = selected?.page == page && selected.kind == "vector" && selected.number == segment.number
                                 val detail = stringResource(R.string.inspector_vector_details, segment.from[0], segment.from[1], segment.to[0], segment.to[1], segment.rect[2] - segment.rect[0], segment.rect[3] - segment.rect[1])
                                 InspectorRow(
-                                    icon = LucideIcons.Pencil,
+                                    icon = LucideIcons.Shapes,
                                     title = stringResource(R.string.inspector_vector_segment, segment.number),
                                     detail = detail,
                                     selected = isSelected,
@@ -226,7 +226,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                     if (image.hasSoftMask) add("Soft mask")
                                     if (image.interpolate) add("Interpolated")
                                     image.placementMatrix?.let { matrix ->
-                                        if (matrix.size == 6) add("Matrix [${matrix.joinToString(", ") { v -> "%.2f".format(v) }}]")
+                                        if (matrix.size == 6) add("PDF placement matrix [${matrix.joinToString(", ") { v -> "%.2f".format(v) }}]")
                                     }
                                 }
                                 val detail = (listOf(baseDetail) + metadataDetail).joinToString(" · ")
