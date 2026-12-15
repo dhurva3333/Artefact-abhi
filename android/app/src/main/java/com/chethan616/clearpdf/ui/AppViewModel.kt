@@ -2156,6 +2156,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             formDepth = item.optInt("form_depth"),
                         )
                     }
+                    val vectorWarnings = buildList {
+                        if (result.optBoolean("truncated")) add("vector path inventory reached a safety limit")
+                        if (result.optInt("unreadable_streams") > 0) add("${result.optInt("unreadable_streams")} vector streams could not be decoded")
+                    }
+                    if (vectorWarnings.isNotEmpty()) errors += vectorWarnings.joinToString(", ")
                 }
             }
         }
