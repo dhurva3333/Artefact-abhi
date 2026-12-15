@@ -447,7 +447,7 @@ pub struct Document {
 }
 
 /// Inspectable PDF dictionary properties for one placed image or Form XObject.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct PageImageMetadata {
     pub object_ref: String,
     pub subtype: String,
