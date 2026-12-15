@@ -7,6 +7,7 @@ use std::collections::HashSet;
 
 const MAX_SEGMENTS: usize = 20_000;
 const MAX_PATHS: usize = 10_000;
+const MAX_PATH_COMMANDS: usize = 100_000;
 /// Endpoints and midpoints together, across the whole page.
 const MAX_TARGETS: usize = 2 * MAX_SEGMENTS;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
@@ -253,8 +254,19 @@ struct Walker<'a> {
     seen: HashSet<ObjRef>,
     bytes: usize,
     streams: usize,
+    path_commands: usize,
 }
 impl Walker<'_> {
+    fn command(&mut self, path: &mut Geometry, name: impl Into<String>) -> bool {
+        if self.path_commands >= MAX_PATH_COMMANDS {
+            self.geometry.truncated = true;
+            return false;
+        }
+        self.path_commands += 1;
+        path.commands.push(name.into());
+        true
+    }
+
     fn walk(&mut self, object: &Object, resources: &Dict, initial: Matrix, style: PaintStyle, depth: usize) -> Result<()> {
         if depth >= 32 || self.streams >= 4096 || self.geometry.truncated {
             self.geometry.truncated = true;
@@ -358,7 +370,7 @@ impl Walker<'_> {
                 "d" => style.dash_pattern = Some(bounded_preview(format!("{:?}", op.operands), 160)),
                 "m" => {
                     if let Some([x, y]) = op.nums::<2>() {
-                        path.commands.push("m".into());
+                        if !self.command(&mut path, "m") { break; }
                         if !remember_close(&mut closures, current, start) {
                             self.geometry.truncated = true;
                             break;
@@ -370,7 +382,7 @@ impl Walker<'_> {
                 }
                 "l" => {
                     if let (Some(a), Some([x, y])) = (current, op.nums::<2>()) {
-                        path.commands.push("l".into());
+                        if !self.command(&mut path, "l") { break; }
                         let b = point(matrix, x, y);
                         path.edge(a, b);
                         current = Some(b);
@@ -378,7 +390,7 @@ impl Walker<'_> {
                 }
                 "c" | "v" | "y" => {
                     if let Some(a) = current {
-                        path.commands.push(String::from_utf8_lossy(&op.op).into_owned());
+                        if !self.command(&mut path, String::from_utf8_lossy(&op.op).into_owned()) { break; }
                         let curve = match String::from_utf8_lossy(&op.op).as_ref() {
                             "c" => op
                                 .nums::<6>()
@@ -403,14 +415,14 @@ impl Walker<'_> {
                 }
                 "h" => {
                     if let (Some(a), Some(b)) = (current, start) {
-                        path.commands.push("h".into());
+                        if !self.command(&mut path, "h") { break; }
                         path.edge(a, b);
                         current = Some(b);
                     }
                 }
                 "re" => {
                     if let Some([x, y, w, h]) = op.nums::<4>() {
-                        path.commands.push("re".into());
+                        if !self.command(&mut path, "re") { break; }
                         if !remember_close(&mut closures, current, start) {
                             self.geometry.truncated = true;
                             break;
@@ -552,7 +564,7 @@ pub fn geometry(doc: &Document, page_index: usize) -> Result<Geometry> {
     let resources = p.dict.get(b"Resources").map(|o| doc.resolve(o));
     let empty = Dict::new();
     let resources = resources.as_ref().and_then(|o| o.as_dict()).unwrap_or(&empty);
-    let mut walker = Walker { doc, geometry: Geometry::default(), seen: HashSet::new(), bytes: 0, streams: 0 };
+    let mut walker = Walker { doc, geometry: Geometry::default(), seen: HashSet::new(), bytes: 0, streams: 0, path_commands: 0 };
     // Extraction is lenient: limits and unreadable streams are reported in the geometry.
     if let Some(contents) = p.dict.get(b"Contents") {
         walker.walk(contents, resources, Matrix::IDENTITY, PaintStyle::default(), 0)?;
