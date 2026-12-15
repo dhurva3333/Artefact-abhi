@@ -2053,7 +2053,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     suspend fun loadInspectorPage(doc: OpenDocument, page: Int) {
         val eng = engine ?: return
         if (page !in 0 until doc.pageCount || doc.isOffice) return
-        doc.inspectorErrors.remove(page)
+        val inventoryMissing = !doc.paragraphs.containsKey(page) ||
+            !doc.inspectorImages.containsKey(page) ||
+            !doc.inspectorPaths.containsKey(page) ||
+            !doc.inspectorOperators.containsKey(page)
+        if (inventoryMissing) doc.inspectorErrors.remove(page)
         loadParagraphs(doc, page)
         if (document !== doc) return
         val generation = doc.info.generation.toLong()
