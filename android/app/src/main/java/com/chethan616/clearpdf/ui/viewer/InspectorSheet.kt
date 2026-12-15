@@ -68,6 +68,7 @@ data class InspectorVectorPath(
     val rect: FloatArray,
     val segmentCount: Int,
     val commands: List<String>,
+    val commandsTruncated: Boolean,
     val paintOperator: String,
     val fillRule: String?,
     val strokeColor: String?,
@@ -225,7 +226,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                 val objectId = "${doc.id}:$generation:$page:vector-path:${path.number}"
                                 val isSelected = selected?.objectId == objectId
                                 val detail = buildList {
-                                    add("${path.paintOperator} · ${path.segmentCount} segments · ${path.commands.joinToString(" ")}")
+                                    add("${path.paintOperator} · ${path.segmentCount} segments · ${path.commands.joinToString(" ")}${if (path.commandsTruncated) " …" else ""}")
                                     path.fillRule?.let { add("Fill rule $it") }
                                     path.strokeColor?.let { add("Stroke $it") }
                                     path.fillColor?.let { add("Fill $it") }
