@@ -446,6 +446,20 @@ pub struct Document {
     pub edit_notices: Vec<TextNotice>,
 }
 
+/// Inspectable PDF dictionary properties for one placed image or Form XObject.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PageImageMetadata {
+    pub object_ref: String,
+    pub subtype: String,
+    pub color_space: Option<String>,
+    pub bits_per_component: Option<i64>,
+    pub filters: String,
+    pub has_mask: bool,
+    pub has_soft_mask: bool,
+    pub interpolate: bool,
+    pub placement_matrix: [f64; 6],
+}
+
 /// One parsed operator in a page's decoded content-stream sequence.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PageContentOperator {
@@ -563,6 +577,38 @@ impl Document {
     /// Edit a PDF: the images `page` draws (0-based).
     pub fn page_images(&self, page: usize) -> Vec<pdfcraft_edit::PageImage> {
         self.editor.as_ref().and_then(|e| pdfcraft_edit::page_images(&e.cos, page).ok()).unwrap_or_default()
+    }
+
+    /// Dictionary-level image/Form metadata for one item from page_images.
+    pub fn page_image_metadata(&self, page: usize, index: usize) -> Option<PageImageMetadata> {
+        let editor = self.editor.as_ref()?;
+        let image = self.page_images(page).into_iter().nth(index)?;
+        let object_ref = image.object?;
+        let object = editor.cos.get(object_ref);
+        let pdfcraft_cos::Object::Stream(stream) = object.as_ref() else { return None };
+        let color_space = stream.dict.get(b"ColorSpace").map(|value| {
+            let resolved = editor.cos.resolve(value);
+            match resolved.as_ref() {
+                pdfcraft_cos::Object::Name(name) => String::from_utf8_lossy(name).into_owned(),
+                other => format!("{other:?}"),
+            }
+        });
+        let bits_per_component = stream.dict.get(b"BitsPerComponent")
+            .map(|value| editor.cos.resolve(value))
+            .and_then(|value| value.as_int());
+        Some(PageImageMetadata {
+            object_ref: object_ref.to_string(),
+            subtype: stream.dict.name(b"Subtype").map(|v| String::from_utf8_lossy(v).into_owned()).unwrap_or_else(|| "Unknown".into()),
+            color_space,
+            bits_per_component,
+            filters: format!("{:?}", stream.filters()),
+            has_mask: stream.dict.contains(b"Mask"),
+            has_soft_mask: stream.dict.contains(b"SMask"),
+            interpolate: stream.dict.get(b"Interpolate")
+                .map(|value| editor.cos.resolve(value))
+                .is_some_and(|value| matches!(value.as_ref(), pdfcraft_cos::Object::Bool(true))),
+            placement_matrix: image.matrix,
+        })
     }
 
     /// Read-only, bounded content-stream diagnostics for one page.
