@@ -2078,9 +2078,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                         val visibleJson = item.optJSONArray("visible_rect")
                         val rect = FloatArray(4) { k -> rectJson.optDouble(k, Double.NaN).toFloat() }
                         if (!rect.isValidInspectorRect()) return@mapNotNull null
-                        val visible = visibleJson?.takeIf { it.length() >= 4 }?.let { values ->
-                            FloatArray(4) { k -> values.optDouble(k, Double.NaN).toFloat() }
-                        }?.takeIf { it.isValidInspectorRect() }
+                        val visible = if (visibleJson == null) null else {
+                            FloatArray(4) { k -> visibleJson.optDouble(k, Double.NaN).toFloat() }
+                                .takeIf { it.isValidInspectorRect() } ?: rect.copyOf()
+                        }
                         val pixels = item.optJSONArray("pixels")
                         com.chethan616.clearpdf.ui.viewer.InspectorImage(
                             page = page,
