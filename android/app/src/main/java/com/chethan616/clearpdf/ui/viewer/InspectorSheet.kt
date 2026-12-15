@@ -60,13 +60,22 @@ data class InspectorImage(
     val placementMatrix: FloatArray? = null,
 )
 
-/** One flattened vector segment discovered by the engine's bounded path walker. */
-data class InspectorVectorSegment(
+/** One painted vector path grouped at its PDF painting operator. */
+data class InspectorVectorPath(
     val page: Int,
     val number: Int,
-    val from: FloatArray,
-    val to: FloatArray,
     val rect: FloatArray,
+    val segmentCount: Int,
+    val commands: List<String>,
+    val paintOperator: String,
+    val fillRule: String?,
+    val strokeColor: String?,
+    val fillColor: String?,
+    val lineWidth: Float?,
+    val lineCap: Int?,
+    val lineJoin: Int?,
+    val dashPattern: String?,
+    val formDepth: Int,
 )
 
 /** A read-only PDF content-stream operator diagnostic. */
@@ -89,8 +98,8 @@ private sealed class InspectorItem(val top: Float, val key: String) {
     data class Artwork(val image: InspectorImage) :
         InspectorItem(image.rect[1], "image-${image.page}-${image.number}")
 
-    data class Vector(val segment: InspectorVectorSegment) :
-        InspectorItem(segment.rect[1], "vector-${segment.page}-${segment.number}")
+    data class Vector(val path: InspectorVectorPath) :
+        InspectorItem(path.rect[1], "vector-${path.page}-${path.number}")
 }
 
 /** The current read-only inspector selection, in displayed page points (top-left origin). */
@@ -118,7 +127,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
 
     val paragraphs = doc.paragraphs[page].orEmpty().filter { it.box.isValidInspectorRect() }
     val images = doc.inspectorImages[page].orEmpty().filter { it.rect.isValidInspectorRect() }
-    val vectors = doc.inspectorVectors[page].orEmpty().filter { it.rect.isValidInspectorRect() }
+    val vectors = doc.inspectorPaths[page].orEmpty().filter { it.rect.isValidInspectorRect() }
     val operators = doc.inspectorOperators[page].orEmpty()
     val entries = buildList<InspectorItem> {
         paragraphs.forEach { add(InspectorItem.TextBlock(it)) }
@@ -193,17 +202,28 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                 )
                             }
                             is InspectorItem.Vector -> {
-                                val segment = entry.segment
-                                val isSelected = selected?.page == page && selected.kind == "vector" && selected.number == segment.number
-                                val detail = stringResource(R.string.inspector_vector_details, segment.from[0], segment.from[1], segment.to[0], segment.to[1], segment.rect[2] - segment.rect[0], segment.rect[3] - segment.rect[1])
+                                val path = entry.path
+                                val isSelected = selected?.page == page && selected.kind == "vector-path" && selected.number == path.number
+                                val detail = buildList {
+                                    add("${path.paintOperator} · ${path.segmentCount} segments · ${path.commands.joinToString(" ")}")
+                                    path.fillRule?.let { add("Fill rule $it") }
+                                    path.strokeColor?.let { add("Stroke $it") }
+                                    path.fillColor?.let { add("Fill $it") }
+                                    path.lineWidth?.let { add("Line width $it user units") }
+                                    path.lineCap?.let { add("Cap $it") }
+                                    path.lineJoin?.let { add("Join $it") }
+                                    path.dashPattern?.let { add("Dash $it") }
+                                    if (path.formDepth > 0) add("Nested Form depth ${path.formDepth}")
+                                    add(stringResource(R.string.inspector_position, path.rect[0], path.rect[1], path.rect[2] - path.rect[0], path.rect[3] - path.rect[1]))
+                                }.joinToString(" · ")
                                 InspectorRow(
                                     icon = LucideIcons.Shapes,
-                                    title = stringResource(R.string.inspector_vector_segment, segment.number),
+                                    title = stringResource(R.string.inspector_vector_path, path.number),
                                     detail = detail,
                                     selected = isSelected,
                                     onClick = {
-                                        doc.inspectorSelection = InspectorSelection(page, "vector", segment.number, segment.rect.copyOf())
-                                        doc.viewer.goToPage(page, (segment.rect[1] - 72f).coerceAtLeast(0f))
+                                        doc.inspectorSelection = InspectorSelection(page, "vector-path", path.number, path.rect.copyOf())
+                                        doc.viewer.goToPage(page, (path.rect[1] - 72f).coerceAtLeast(0f))
                                         ctl.sheet = ViewerSheet.None
                                     },
                                 )
