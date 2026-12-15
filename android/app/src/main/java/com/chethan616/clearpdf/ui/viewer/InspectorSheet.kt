@@ -52,6 +52,7 @@ data class InspectorImage(
     val pixelHeight: Int,
     val resourceName: String?,
     val objectRef: String? = null,
+    val subtype: String? = null,
     val colorSpace: String? = null,
     val bitsPerComponent: Int? = null,
     val filters: String? = null,
@@ -269,6 +270,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                 }
                                 val metadataDetail = buildList {
                                     image.objectRef?.let { add("Object $it") }
+                                    image.subtype?.let { add("Subtype $it") }
                                     image.colorSpace?.let { add("Color space $it") }
                                     image.bitsPerComponent?.let { add("$it bits/component") }
                                     image.filters?.takeIf { it != "[]" }?.let { add("Filter $it") }
