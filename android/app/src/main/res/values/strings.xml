@@ -2045,6 +2045,7 @@
     <string name="inspector_loading">Reading page elements…</string>
     <string name="inspector_partial_error">Some page elements could not be inspected. %1$s</string>
     <string name="inspector_objects_section">PAGE OBJECTS</string>
+    <string name="inspector_vector_paths_section">VECTOR PATHS</string>
     <string name="inspector_vector_path">Vector path %1$d</string>
     <string name="inspector_vector_details">Vector path bounds: X %1$.1f · Y %2$.1f · W %3$.1f · H %4$.1f pt</string>
     <string name="inspector_operator_section">PDF DRAWING OPERATORS · READ-ONLY</string>
