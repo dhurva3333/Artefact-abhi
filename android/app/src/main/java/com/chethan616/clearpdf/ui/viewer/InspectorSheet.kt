@@ -75,8 +75,8 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
         loaded = true
     }
 
-    val paragraphs = doc.paragraphs[page].orEmpty()
-    val images = doc.inspectorImages[page].orEmpty()
+    val paragraphs = doc.paragraphs[page].orEmpty().filter { it.box.isValidInspectorRect() }
+    val images = doc.inspectorImages[page].orEmpty().filter { it.rect.isValidInspectorRect() }
     val selected = doc.inspectorSelection
 
     PdfSheet(onDismiss = { ctl.sheet = ViewerSheet.None }, maxHeightFraction = 0.88f) {
@@ -117,7 +117,14 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                         InspectorRow(
                             icon = LucideIcons.FileText,
                             title = paragraphTitle,
-                            detail = stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt()),
+                            detail = buildList {
+                                add(stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt()))
+                                add(stringResource(R.string.inspector_position, paragraph.box[0], paragraph.box[1], paragraph.box[2] - paragraph.box[0], paragraph.box[3] - paragraph.box[1]))
+                                paragraph.color?.let { add(stringResource(R.string.inspector_text_color, it)) }
+                                if (paragraph.runs.isNotEmpty()) {
+                                    add(stringResource(R.string.inspector_style_runs, paragraph.runs.size))
+                                }
+                            }.joinToString(" · "),
                             selected = isSelected,
                             onClick = {
                                 doc.inspectorSelection = InspectorSelection(page, "text", paragraph.number, paragraph.box.copyOf())
@@ -146,7 +153,11 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                         InspectorRow(
                             icon = LucideIcons.Images,
                             title = imageTitle,
-                            detail = detail,
+                            detail = buildList {
+                                add(detail)
+                                val rect = image.visibleRect?.takeIf { it.isValidInspectorRect() } ?: image.rect
+                                add(stringResource(R.string.inspector_position, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]))
+                            }.joinToString(" · "),
                             selected = isSelected,
                             enabled = image.visibleRect != null,
                             onClick = {
@@ -182,6 +193,10 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
         }
     }
 }
+
+@Composable
+private fun FloatArray.isValidInspectorRect(): Boolean =
+    size >= 4 && take(4).all { it.isFinite() } && this[2] > this[0] && this[3] > this[1]
 
 @Composable
 private fun InspectorSectionLabel(label: String) {
@@ -224,7 +239,7 @@ private fun InspectorRow(
                 detail,
                 style = ClearType.Caption,
                 color = clear.inkSoft,
-                maxLines = 1,
+                maxLines = 3,
             )
         }
         if (selected) Text(stringResource(R.string.inspector_selected), style = ClearType.Caption, color = Candy.Sky)
