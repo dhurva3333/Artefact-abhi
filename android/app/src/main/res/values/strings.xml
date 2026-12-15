@@ -2047,6 +2047,9 @@
     <string name="inspector_text_section">TEXT</string>
     <string name="inspector_text_block">Text block %1$d</string>
     <string name="inspector_font_size">%1$s · %2$d pt</string>
+    <string name="inspector_position">X %1$.1f · Y %2$.1f · W %3$.1f · H %4$.1f pt</string>
+    <string name="inspector_text_color">Color %1$s</string>
+    <string name="inspector_style_runs">%1$d text style runs</string>
     <string name="inspector_images_section">IMAGES &amp; FORM ARTWORK</string>
     <string name="inspector_image_hidden">Not visible · clipped by page content</string>
     <string name="inspector_form_artwork">Form artwork · grouped PDF object</string>
