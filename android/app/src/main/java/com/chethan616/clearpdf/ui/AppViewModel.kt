@@ -2083,6 +2083,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                                 .takeIf { it.isValidInspectorRect() } ?: rect.copyOf()
                         }
                         val pixels = item.optJSONArray("pixels")
+                        val metadata = item.optJSONObject("metadata")
+                        val matrixJson = metadata?.optJSONArray("placement_matrix")
+                        val matrix = matrixJson?.takeIf { it.length() >= 6 }?.let { values ->
+                            FloatArray(6) { k -> values.optDouble(k, Double.NaN).toFloat() }.takeIf { values -> values.all { it.isFinite() } }
+                        }
                         com.chethan616.clearpdf.ui.viewer.InspectorImage(
                             page = page,
                             number = item.optInt("image", index + 1),
@@ -2092,6 +2097,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                             pixelWidth = pixels?.optInt(0) ?: 0,
                             pixelHeight = pixels?.optInt(1) ?: 0,
                             resourceName = item.optString("name").takeIf { it.isNotBlank() && it != "null" },
+                            objectRef = metadata?.optString("object_ref")?.takeIf { it.isNotBlank() && it != "null" },
+                            colorSpace = metadata?.optString("color_space")?.takeIf { it.isNotBlank() && it != "null" },
+                            bitsPerComponent = metadata?.takeIf { it.has("bits_per_component") && !it.isNull("bits_per_component") }?.optInt("bits_per_component"),
+                            filters = metadata?.optString("filters")?.takeIf { it.isNotBlank() && it != "null" },
+                            hasMask = metadata?.optBoolean("has_mask") ?: false,
+                            hasSoftMask = metadata?.optBoolean("has_soft_mask") ?: false,
+                            interpolate = metadata?.optBoolean("interpolate") ?: false,
+                            placementMatrix = matrix,
                         )
                     }
                 }
