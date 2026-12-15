@@ -114,26 +114,25 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                         } else {
                             paragraphText
                         }
+                        val fontDetail = stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt())
+                        val positionDetail = stringResource(R.string.inspector_position, paragraph.box[0], paragraph.box[1], paragraph.box[2] - paragraph.box[0], paragraph.box[3] - paragraph.box[1])
+                        val colorDetail = if (paragraph.color != null) stringResource(R.string.inspector_text_color, paragraph.color) else null
+                        val firstRun = paragraph.runs.firstOrNull()
+                        val runDetail = if (firstRun == null) null else {
+                            val style = when {
+                                firstRun.bold && firstRun.italic -> "${stringResource(R.string.inspector_bold)} · ${stringResource(R.string.inspector_italic)}"
+                                firstRun.bold -> stringResource(R.string.inspector_bold)
+                                firstRun.italic -> stringResource(R.string.inspector_italic)
+                                else -> stringResource(R.string.inspector_regular)
+                            }
+                            stringResource(R.string.inspector_run_range, firstRun.start + 1, firstRun.end) + " · " + style
+                        }
+                        val moreRuns = if (paragraph.runs.size > 1) stringResource(R.string.inspector_more_runs, paragraph.runs.size - 1) else null
+                        val paragraphDetail = listOf(fontDetail, positionDetail, colorDetail, runDetail, moreRuns).filterNotNull().joinToString(" · ")
                         InspectorRow(
                             icon = LucideIcons.FileText,
                             title = paragraphTitle,
-                            detail = buildList {
-                                add(stringResource(R.string.inspector_font_size, paragraph.font, paragraph.size.toInt()))
-                                add(stringResource(R.string.inspector_position, paragraph.box[0], paragraph.box[1], paragraph.box[2] - paragraph.box[0], paragraph.box[3] - paragraph.box[1]))
-                                paragraph.color?.let { add(stringResource(R.string.inspector_text_color, it)) }
-                                paragraph.runs.take(4).forEach { run ->
-                                    val style = when {
-                                        run.bold && run.italic -> "${stringResource(R.string.inspector_bold)} · ${stringResource(R.string.inspector_italic)}"
-                                        run.bold -> stringResource(R.string.inspector_bold)
-                                        run.italic -> stringResource(R.string.inspector_italic)
-                                        else -> stringResource(R.string.inspector_regular)
-                                    }
-                                    add(stringResource(R.string.inspector_run_range, run.start + 1, run.end) + " · " + style)
-                                }
-                                if (paragraph.runs.size > 4) {
-                                    add(stringResource(R.string.inspector_more_runs, paragraph.runs.size - 4))
-                                }
-                            }.joinToString(" · "),
+                            detail = paragraphDetail,
                             selected = isSelected,
                             onClick = {
                                 doc.inspectorSelection = InspectorSelection(page, "text", paragraph.number, paragraph.box.copyOf())
@@ -159,14 +158,12 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                         } else {
                             stringResource(R.string.inspector_numbered_image, imageKind, image.number)
                         }
+                        val rect = image.visibleRect?.takeIf { it.isValidInspectorRect() } ?: image.rect
+                        val imagePosition = stringResource(R.string.inspector_position, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1])
                         InspectorRow(
                             icon = LucideIcons.Images,
                             title = imageTitle,
-                            detail = buildList {
-                                add(detail)
-                                val rect = image.visibleRect?.takeIf { it.isValidInspectorRect() } ?: image.rect
-                                add(stringResource(R.string.inspector_position, rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1]))
-                            }.joinToString(" · "),
+                            detail = "$detail · $imagePosition",
                             selected = isSelected,
                             enabled = image.visibleRect != null,
                             onClick = {
