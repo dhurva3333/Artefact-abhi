@@ -2045,6 +2045,211 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     var editSelection by mutableStateOf<com.chethan616.clearpdf.ui.viewer.Paragraph?>(null)
     var editing by mutableStateOf<com.chethan616.clearpdf.ui.viewer.Paragraph?>(null)
 
+    /**
+     * Load the current page's read-only inventory for the Android inspector. Text paragraphs are
+     * reused from Edit PDF's existing parser path; images and grouped Form artwork come from the
+     * existing page_images engine tool. The inspector does not create a second PDF object model.
+     */
+    suspend fun loadInspectorPage(doc: OpenDocument, page: Int) {
+        val eng = engine ?: return
+        if (page !in 0 until doc.pageCount || doc.isOffice) return
+        val inventoryMissing = !doc.paragraphs.containsKey(page) ||
+            !doc.inspectorImages.containsKey(page) ||
+            !doc.inspectorPaths.containsKey(page) ||
+            !doc.inspectorOperators.containsKey(page) ||
+            !doc.inspectorObjects.containsKey(page)
+        if (inventoryMissing) doc.inspectorErrors.remove(page)
+        loadParagraphs(doc, page)
+        if (document !== doc) return
+        val generation = doc.info.generation.toLong()
+        val errors = mutableListOf<String>()
+        if (!doc.paragraphs.containsKey(page)) errors += "Text inventory could not be loaded."
+        if (!doc.inspectorObjects.containsKey(page)) {
+            val result = runCatching {
+                eng.tool("object_list", mapOf("doc" to doc.id, "page" to page + 1))
+            }.getOrNull()
+            if (document !== doc || doc.info.generation.toLong() != generation) return
+            if (result == null) {
+                errors += "Unified editable-object inventory could not be loaded."
+            } else {
+                val listedGeneration = result.optLong("generation", -1L)
+                val arr = result.optJSONArray("objects")
+                if (listedGeneration != generation || arr == null) {
+                    errors += "The editable-object inventory was stale or returned an unexpected response."
+                } else {
+                    val objects = (0 until arr.length()).mapNotNull { index ->
+                        val item = arr.optJSONObject(index) ?: return@mapNotNull null
+                        val rectJson = item.optJSONArray("rect") ?: return@mapNotNull null
+                        if (rectJson.length() < 4) return@mapNotNull null
+                        val rect = FloatArray(4) { k -> rectJson.optDouble(k, Double.NaN).toFloat() }
+                        if (!rect.isValidInspectorRect()) return@mapNotNull null
+                        val kind = item.optString("kind").takeIf { it in setOf("added", "text", "image") }
+                            ?: return@mapNotNull null
+                        val objectIndex = item.optInt("index", -1).takeIf { it > 0 } ?: return@mapNotNull null
+                        InspectorObjectReference(
+                            kind = kind,
+                            index = objectIndex,
+                            type = item.optString("type", kind).ifBlank { kind },
+                            rect = rect,
+                            text = item.optString("text").takeIf { it.isNotBlank() && it != "null" },
+                        )
+                    }
+                    doc.inspectorObjects[page] = InspectorObjectList(listedGeneration, objects)
+                }
+            }
+        }
+        if (!doc.inspectorImages.containsKey(page)) {
+            val result = runCatching {
+                eng.tool("page_images", mapOf("doc" to doc.id, "page" to page + 1))
+            }.getOrNull()
+            if (document !== doc || doc.info.generation.toLong() != generation) return
+            if (result == null) {
+                errors += "Image inventory could not be loaded."
+            } else {
+                val arr = result.optJSONArray("images")
+                if (arr == null) {
+                    errors += "The image inventory returned an unexpected response."
+                } else {
+                    doc.inspectorImages[page] = (0 until arr.length()).mapNotNull { index ->
+                        val item = arr.optJSONObject(index) ?: return@mapNotNull null
+                        val rectJson = item.optJSONArray("rect") ?: return@mapNotNull null
+                        if (rectJson.length() < 4) return@mapNotNull null
+                        val visibleJson = item.optJSONArray("visible_rect")
+                        val rect = FloatArray(4) { k -> rectJson.optDouble(k, Double.NaN).toFloat() }
+                        if (!rect.isValidInspectorRect()) return@mapNotNull null
+                        val visible = if (visibleJson == null) null else {
+                            FloatArray(4) { k -> visibleJson.optDouble(k, Double.NaN).toFloat() }
+                                .takeIf { it.isValidInspectorRect() } ?: rect.copyOf()
+                        }
+                        val pixels = item.optJSONArray("pixels")
+                        val metadata = item.optJSONObject("metadata")
+                        val matrixJson = metadata?.optJSONArray("placement_matrix")
+                        val matrix = matrixJson?.takeIf { it.length() >= 6 }?.let { values ->
+                            FloatArray(6) { k -> values.optDouble(k, Double.NaN).toFloat() }.takeIf { values -> values.all { it.isFinite() } }
+                        }
+                        com.chethan616.clearpdf.ui.viewer.InspectorImage(
+                            page = page,
+                            number = item.optInt("image", index + 1),
+                            rect = rect,
+                            visibleRect = visible,
+                            kind = item.optString("kind", "image"),
+                            pixelWidth = pixels?.optInt(0) ?: 0,
+                            pixelHeight = pixels?.optInt(1) ?: 0,
+                            resourceName = item.optString("name").takeIf { it.isNotBlank() && it != "null" },
+                            objectRef = metadata?.optString("object_ref")?.takeIf { it.isNotBlank() && it != "null" },
+                            subtype = metadata?.optString("subtype")?.takeIf { it.isNotBlank() && it != "null" },
+                            colorSpace = metadata?.optString("color_space")?.takeIf { it.isNotBlank() && it != "null" },
+                            bitsPerComponent = metadata?.takeIf { it.has("bits_per_component") && !it.isNull("bits_per_component") }?.optInt("bits_per_component"),
+                            filters = metadata?.optString("filters")?.takeIf { it.isNotBlank() && it != "null" },
+                            hasMask = metadata?.optBoolean("has_mask") ?: false,
+                            hasSoftMask = metadata?.optBoolean("has_soft_mask") ?: false,
+                            interpolate = metadata?.optBoolean("interpolate") ?: false,
+                            placementMatrix = matrix,
+                        )
+                    }
+                }
+            }
+        }
+        if (!doc.inspectorPaths.containsKey(page)) {
+            val result = runCatching {
+                eng.tool("page_vector_paths", mapOf("doc" to doc.id, "page" to page + 1))
+            }.getOrNull()
+            if (document !== doc || doc.info.generation.toLong() != generation) return
+            if (result == null) {
+                errors += "Vector path inventory could not be loaded."
+            } else {
+                val arr = result.optJSONArray("paths")
+                if (arr == null) {
+                    errors += "The vector path inventory returned an unexpected response."
+                } else {
+                    doc.inspectorPaths[page] = (0 until arr.length()).mapNotNull { index ->
+                        val item = arr.optJSONObject(index) ?: return@mapNotNull null
+                        val rectJson = item.optJSONArray("rect") ?: return@mapNotNull null
+                        if (rectJson.length() < 4) return@mapNotNull null
+                        val raw = FloatArray(4) { k -> rectJson.optDouble(k, Double.NaN).toFloat() }
+                        if (!raw.all { it.isFinite() }) return@mapNotNull null
+                        // Keep zero-width/height path bounds selectable without changing the
+                        // reported PDF geometry.
+                        val rect = floatArrayOf(
+                            raw[0], raw[1],
+                            if (raw[2] - raw[0] < 1f) raw[0] + 1f else raw[2],
+                            if (raw[3] - raw[1] < 1f) raw[1] + 1f else raw[3],
+                        )
+                        val commandArray = item.optJSONArray("commands")
+                        val commands = if (commandArray == null) emptyList() else {
+                            (0 until commandArray.length()).mapNotNull { k -> commandArray.optString(k).takeIf { it.isNotBlank() } }
+                        }
+                        com.chethan616.clearpdf.ui.viewer.InspectorVectorPath(
+                            page = page,
+                            number = item.optInt("path", index + 1),
+                            rect = rect,
+                            segmentCount = item.optInt("segment_count"),
+                            commands = commands,
+                            commandsTruncated = item.optBoolean("commands_truncated"),
+                            paintOperator = item.optString("paint_operator", "?"),
+                            fillRule = item.optString("fill_rule").takeIf { it.isNotBlank() && it != "null" },
+                            strokeColor = item.optString("stroke_color").takeIf { it.isNotBlank() && it != "null" },
+                            fillColor = item.optString("fill_color").takeIf { it.isNotBlank() && it != "null" },
+                            lineWidth = if (item.has("line_width_user_units") && !item.isNull("line_width_user_units")) item.optDouble("line_width_user_units").toFloat() else null,
+                            lineCap = if (item.has("line_cap") && !item.isNull("line_cap")) item.optInt("line_cap") else null,
+                            lineJoin = if (item.has("line_join") && !item.isNull("line_join")) item.optInt("line_join") else null,
+                            dashPattern = item.optString("dash_pattern").takeIf { it.isNotBlank() && it != "null" },
+                            formDepth = item.optInt("form_depth"),
+                            formPath = item.optJSONArray("form_path")?.let { values ->
+                                (0 until values.length()).mapNotNull { k -> values.optString(k).takeIf { it.isNotBlank() && it != "null" } }
+                            }.orEmpty(),
+                        )
+                    }
+                    val vectorWarnings = buildList {
+                        if (result.optBoolean("truncated")) add("vector path inventory reached a safety limit")
+                        if (result.optInt("unreadable_streams") > 0) add("${result.optInt("unreadable_streams")} vector streams could not be decoded")
+                    }
+                    if (vectorWarnings.isNotEmpty()) errors += vectorWarnings.joinToString(", ")
+                }
+            }
+        }
+        if (!doc.inspectorOperators.containsKey(page)) {
+            val result = runCatching {
+                eng.tool("page_content_operators", mapOf("doc" to doc.id, "page" to page + 1))
+            }.getOrNull()
+            if (document !== doc || doc.info.generation.toLong() != generation) return
+            if (result == null) {
+                errors += "PDF content-stream diagnostics could not be loaded."
+            } else {
+                val arr = result.optJSONArray("operators")
+                if (arr == null) {
+                    errors += "The content-stream diagnostics returned an unexpected response."
+                } else {
+                    doc.inspectorOperators[page] = (0 until arr.length()).mapNotNull { index ->
+                        val item = arr.optJSONObject(index) ?: return@mapNotNull null
+                        com.chethan616.clearpdf.ui.viewer.InspectorOperator(
+                            page = page,
+                            number = item.optInt("index", index + 1),
+                            stream = item.optInt("stream", 1),
+                            start = item.optLong("start"),
+                            end = item.optLong("end"),
+                            name = item.optString("name", "?"),
+                            operandCount = item.optInt("operand_count"),
+                            operands = item.optString("operands"),
+                        )
+                    }
+                    val warnings = buildList {
+                        if (result.optLong("skipped_bytes") > 0) add("${result.optLong("skipped_bytes")} unreadable content bytes")
+                        if (result.optInt("ambiguous_inline_images") > 0) add("some inline image boundaries are ambiguous")
+                        if (result.optInt("unreadable_streams") > 0) add("${result.optInt("unreadable_streams")} content streams could not be decoded")
+                        if (result.optBoolean("truncated")) add("content diagnostics reached a safety limit")
+                    }
+                    if (warnings.isNotEmpty()) errors += warnings.joinToString(", ")
+                }
+            }
+        }
+        if (document !== doc || doc.info.generation.toLong() != generation) return
+        if (errors.isNotEmpty()) doc.inspectorErrors[page] = errors.joinToString(" ")
+    }
+
+    private fun FloatArray.isValidInspectorRect(): Boolean =
+        size >= 4 && take(4).all { it.isFinite() } && this[2] > this[0] && this[3] > this[1]
+
     suspend fun loadParagraphs(doc: OpenDocument, page: Int) {
         val eng = engine ?: return
         if (doc.paragraphsGen != doc.info.generation.toLong()) {

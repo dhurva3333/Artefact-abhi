@@ -40,7 +40,7 @@ enum class TextMarkup { Highlight, Underline, Strikethrough }
 enum class CommentMode { Text, Voice }
 
 /** What the bottom sheet over the viewer shows. */
-enum class ViewerSheet { None, More, ViewSettings, Attachments, Bookmarks, Comments, ExportHighlights, Signatures, SaveAs, SlideNotes, Info }
+enum class ViewerSheet { None, More, ViewSettings, Attachments, Bookmarks, Comments, ExportHighlights, Signatures, SaveAs, SlideNotes, Info, Inspector }
 
 /**
  * The viewer's own state for one document, beside the page view ([ViewerState]): whether the

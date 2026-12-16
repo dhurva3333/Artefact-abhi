@@ -512,24 +512,99 @@ impl Automation {
                 let images: Vec<_> = doc.page_images(page).iter().enumerate().filter(|(_, im)| im.contains(user)).map(|(i, _)| i + 1).collect();
                 json!({"page":page+1,"images":images})
             }
+            "page_vector_paths" => {
+                let page = self.page(&a)?;
+                let doc = self.doc(&a)?;
+                let info = &doc.info.pages[page];
+                let geometry = doc.measurement_paths(page).map_err(failed)?;
+                let round = |v: f32| (v as f64 * 100.0).round() / 100.0;
+                let paths: Vec<Value> = geometry.paths.iter().enumerate().map(|(i, path)| {
+                    let (u, v) = (
+                        info.user_to_view(path.rect[0] as f32, path.rect[1] as f32),
+                        info.user_to_view(path.rect[2] as f32, path.rect[3] as f32),
+                    );
+                    json!({
+                        "path": i + 1,
+                        "rect": [round(u[0].min(v[0])), round(u[1].min(v[1])), round(u[0].max(v[0])), round(u[1].max(v[1]))],
+                        "segment_count": path.segments.len(),
+                        "commands": path.commands.iter().take(128).collect::<Vec<_>>(),
+                        "commands_truncated": path.commands.len() > 128,
+                        "paint_operator": path.paint_operator,
+                        "fill_rule": path.fill_rule,
+                        "stroke_color": path.stroke_color,
+                        "fill_color": path.fill_color,
+                        "line_width_user_units": path.line_width,
+                        "line_cap": path.line_cap,
+                        "line_join": path.line_join,
+                        "dash_pattern": path.dash_pattern,
+                        "form_depth": path.form_depth,
+                        "form_path": path.form_path
+                    })
+                }).collect();
+                json!({
+                    "page": page + 1,
+                    "count": paths.len(),
+                    "paths": paths,
+                    "truncated": geometry.truncated,
+                    "unreadable_streams": geometry.unreadable,
+                    "coordinate_space": "displayed_page_points_top_left",
+                    "note": "Path bounds are over flattened geometry; clip-path intersections are not applied. Nested Form content is included and grouped by its painting operator."
+                })
+            }
+            "page_content_operators" => {
+                let page = self.page(&a)?;
+                let diagnostics = self.doc(&a)?.page_content_diagnostics(page).map_err(failed)?;
+                json!({
+                    "page": page + 1,
+                    "count": diagnostics.operators.len(),
+                    "operators": diagnostics.operators.iter().map(|op| json!({
+                        "stream": op.stream,
+                        "index": op.index,
+                        "start": op.start,
+                        "end": op.end,
+                        "name": op.name,
+                        "operand_count": op.operand_count,
+                        "operands": op.operands_preview
+                    })).collect::<Vec<_>>(),
+                    "skipped_bytes": diagnostics.skipped_bytes,
+                    "ambiguous_inline_images": diagnostics.ambiguous_inline_images,
+                    "unreadable_streams": diagnostics.unreadable_streams,
+                    "truncated": diagnostics.truncated
+                })
+            }
             "page_images" => {
                 let page = self.page(&a)?;
                 let doc = self.doc(&a)?;
                 let info = &doc.info.pages[page];
                 let r = |x: f32| (x as f64 * 100.0).round() / 100.0;
-                let list: Vec<Value> = doc
-                    .page_images(page)
-                    .iter()
-                    .enumerate()
-                    .map(|(i, im)| {
-                        let (u, v) = (info.user_to_view(im.rect[0] as f32, im.rect[1] as f32), info.user_to_view(im.rect[2] as f32, im.rect[3] as f32));
-                        let visible = im.visible_rect.map(|rect| {
-                            let (u, v) = (info.user_to_view(rect[0] as f32, rect[1] as f32), info.user_to_view(rect[2] as f32, rect[3] as f32));
-                            [r(u[0].min(v[0])), r(u[1].min(v[1])), r(u[0].max(v[0])), r(u[1].max(v[1]))]
-                        });
-                        json!({ "visible_rect": visible, "image": i + 1, "rect": [r(u[0].min(v[0])), r(u[1].min(v[1])), r(u[0].max(v[0])), r(u[1].max(v[1]))], "pixels": [im.width, im.height], "name": im.name, "kind": if im.is_form { "form" } else { "image" } })
+                let (images, metadata) = doc.page_images_with_metadata(page);
+                let list: Vec<Value> = images.iter().enumerate().map(|(i, im)| {
+                    let (u, v) = (info.user_to_view(im.rect[0] as f32, im.rect[1] as f32), info.user_to_view(im.rect[2] as f32, im.rect[3] as f32));
+                    let visible = im.visible_rect.map(|rect| {
+                        let (u, v) = (info.user_to_view(rect[0] as f32, rect[1] as f32), info.user_to_view(rect[2] as f32, rect[3] as f32));
+                        [r(u[0].min(v[0])), r(u[1].min(v[1])), r(u[0].max(v[0])), r(u[1].max(v[1]))]
+                    });
+                    let details = metadata.get(i).and_then(|item| item.as_ref());
+                    json!({
+                        "visible_rect": visible,
+                        "image": i + 1,
+                        "rect": [r(u[0].min(v[0])), r(u[1].min(v[1])), r(u[0].max(v[0])), r(u[1].max(v[1]))],
+                        "pixels": [im.width, im.height],
+                        "name": im.name,
+                        "kind": if im.is_form { "form" } else { "image" },
+                        "metadata": details.map(|m| json!({
+                            "object_ref": m.object_ref,
+                            "subtype": m.subtype,
+                            "color_space": m.color_space,
+                            "bits_per_component": m.bits_per_component,
+                            "filters": m.filters,
+                            "has_mask": m.has_mask,
+                            "has_soft_mask": m.has_soft_mask,
+                            "interpolate": m.interpolate,
+                            "placement_matrix": m.placement_matrix
+                        }))
                     })
-                    .collect();
+                }).collect();
                 json!({ "page": page + 1, "count": list.len(), "images": list })
             }
             "image_edit" | "image_save" => {

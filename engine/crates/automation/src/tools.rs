@@ -1336,7 +1336,15 @@ pub fn tools() -> Vec<ToolDef> {
             .ro()
             .cmd("edit.edit_text")
             .with(schema(json!({"doc":doc(),"page":{"type":"integer","minimum":1},"point":{"type":"array","items":{"type":"number"},"minItems":2,"maxItems":2}}), &["doc","page","point"])),
-        t("page_images", "List page images", "The raster images and grouped Form artwork a page draws (Edit a PDF): number, full placement rect and visible_rect after page/path clipping (top-left-origin points; null if fully hidden), kind (image/form), pixel size ([0,0] for forms) and resource name. Forms include nested graphics and are edited as a whole. Numbers count forms and images together in drawing order, so a page with forms numbers its images differently than before forms were listed: always take numbers from a fresh page_images call.")
+        t("page_vector_paths", "Inspect vector paths", "List bounded painted vector paths grouped by painting operator, with flattened segments, bounds, path commands, fill rule, stroke/fill colour operators, line width, cap, join, dash pattern and nested Form depth. Also returns flattened segments for geometry diagnostics. Bounds use flattened curves; clipping intersections are not applied. These are read-only diagnostics, not independently editable objects.")
+            .ro()
+            .cmd("edit.edit_text")
+            .with(schema(json!({ "doc": doc(), "page": { "type": "integer", "minimum": 1 } }), &["doc", "page"])),
+        t("page_content_operators", "Inspect PDF drawing operators", "List decoded page content-stream operators in execution order, with source stream number, joined byte offsets, operator name, operand count and a bounded operand preview. Reports skipped bytes, ambiguous inline images, unreadable streams and truncation. Read-only diagnostics; operators are not independent visible objects.")
+            .ro()
+            .cmd("edit.edit_text")
+            .with(schema(json!({ "doc": doc(), "page": { "type": "integer", "minimum": 1 } }), &["doc", "page"])),
+        t("page_images", "List page images", "The raster images and grouped Form artwork a page draws (Edit a PDF): number, full placement rect and visible_rect after page/path clipping (top-left-origin points; null if fully hidden), kind (image/form), pixel size ([0,0] for forms), resource name, and available PDF dictionary metadata (object reference, subtype, colour space, bits per component, filters, mask/soft-mask flags, interpolation and placement matrix). Forms include nested graphics and are edited as a whole. Numbers count forms and images together in drawing order, so a page with forms numbers its images differently than before forms were listed: always take numbers from a fresh page_images call.")
             .ro()
             .cmd("edit.edit_text")
             .with(schema(json!({ "doc": doc(), "page": { "type": "integer", "minimum": 1 } }), &["doc", "page"])),

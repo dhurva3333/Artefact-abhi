@@ -184,6 +184,11 @@ fn nested_forms_transforms_curves_and_cycles_are_bounded() {
     assert!(geometry.endpoints.contains(&[120.0, 200.0]));
     assert!(geometry.midpoints.contains(&[110.0, 222.5]));
     assert!(geometry.segments.len() > 4 && geometry.segments.len() < 200);
+    assert_eq!(geometry.paths.len(), 2);
+    assert!(geometry.paths.iter().all(|path| path.form_depth == 1));
+    assert!(geometry.paths.iter().all(|path| path.form_path == ["Nested"]));
+    assert_eq!(geometry.paths[0].paint_operator, "S");
+    assert_eq!(geometry.paths[0].segments[0], [[100.0, 200.0], [120.0, 200.0]]);
     let d = fixture(&"0 0 m 1 1 l S ".repeat(20_001), "", &[]);
     assert!(snap::geometry(&d, 0).unwrap().truncated);
 }
@@ -460,4 +465,27 @@ fn a_stream_over_the_byte_budget_uses_it_up_once() {
     assert_eq!(g.unreadable, 1);
     assert!(g.truncated);
     assert_eq!(g.segments.len(), 1, "the parts before it still snap");
+}
+
+#[test]
+fn vector_path_inventory_groups_paint_and_reports_graphics_state() {
+    let doc = fixture(
+        "1 0 0 RG 0 0 1 rg 2 w 1 J 2 j [3 2] 0 d 10 20 m 30 20 l 20 40 l B*",
+        "",
+        &[],
+    );
+    let geometry = snap::geometry(&doc, 0).unwrap();
+    assert_eq!(geometry.paths.len(), 1);
+    let path = &geometry.paths[0];
+    assert_eq!(path.paint_operator, "B*");
+    assert_eq!(path.fill_rule.as_deref(), Some("even-odd"));
+    assert_eq!(path.stroke_color.as_deref(), Some("RG(1.0000, 0.0000, 0.0000)"));
+    assert_eq!(path.fill_color.as_deref(), Some("rg(0.0000, 0.0000, 1.0000)"));
+    assert_eq!(path.line_width, Some(2.0));
+    assert_eq!(path.line_cap, Some(1));
+    assert_eq!(path.line_join, Some(2));
+    assert!(path.dash_pattern.as_deref().is_some_and(|value| value.contains("3") && value.contains("2")));
+    assert_eq!(path.commands, vec!["m", "l", "l"]);
+    assert_eq!(path.segments.len(), 3);
+    assert_eq!(path.rect, [10.0, 20.0, 30.0, 40.0]);
 }

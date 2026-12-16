@@ -1,23 +1,86 @@
 //! Bounded path extraction and snapping in PDF user space, including nested Form XObjects.
 use crate::{Point, Result, check_points, distance, invalid};
-use pdfcraft_content::{Matrix, parse};
+use pdfcraft_content::{Matrix, Op, ops};
 use pdfcraft_cos::{Dict, Document, ObjRef, Object};
 use serde::Serialize;
 use std::collections::HashSet;
 
 const MAX_SEGMENTS: usize = 20_000;
+const MAX_PATHS: usize = 10_000;
+const MAX_PATH_COMMANDS: usize = 100_000;
 /// Endpoints and midpoints together, across the whole page.
 const MAX_TARGETS: usize = 2 * MAX_SEGMENTS;
 const MAX_BYTES: usize = 16 * 1024 * 1024;
+/// One painted vector path, grouped at its painting operator. Curves are flattened to
+/// bounded line segments at a 0.2 user-unit tolerance; bounds are over that approximation.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VectorPath {
+    pub segments: Vec<[Point; 2]>,
+    pub rect: [f64; 4],
+    pub commands: Vec<String>,
+    pub paint_operator: String,
+    pub fill_rule: Option<String>,
+    pub stroke_color: Option<String>,
+    pub fill_color: Option<String>,
+    pub line_width: Option<f64>,
+    pub line_cap: Option<i64>,
+    pub line_join: Option<i64>,
+    pub dash_pattern: Option<String>,
+    /// Number of nested Form XObjects containing this path; page content is depth 0.
+    pub form_depth: usize,
+    /// Resource-name ancestry from the page into nested Form XObjects.
+    pub form_path: Vec<String>,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Geometry {
     pub segments: Vec<[Point; 2]>,
+    pub paths: Vec<VectorPath>,
     pub endpoints: Vec<Point>,
     pub midpoints: Vec<Point>,
-    /// A limit stopped extraction early (segments, targets, bytes, streams, nesting).
+    /// Path-construction operator names while this value is used as a path accumulator.
+    commands: Vec<String>,
+    /// A limit stopped extraction early (segments, paths, targets, bytes, streams, nesting).
     pub truncated: bool,
     /// Content streams that couldn't be decoded and were skipped.
     pub unreadable: usize,
+}
+
+#[derive(Clone, Debug, Default)]
+struct PaintStyle {
+    stroke_color: Option<String>,
+    fill_color: Option<String>,
+    line_width: Option<f64>,
+    line_cap: Option<i64>,
+    line_join: Option<i64>,
+    dash_pattern: Option<String>,
+}
+
+fn bounded_preview(mut value: String, limit: usize) -> String {
+    if value.len() > limit {
+        let mut end = limit;
+        while !value.is_char_boundary(end) {
+            end -= 1;
+        }
+        value.truncate(end);
+        value.push('…');
+    }
+    value
+}
+
+fn colour_description(op: &Op) -> String {
+    let name = String::from_utf8_lossy(&op.op);
+    let numbers = match name.as_ref() {
+        "RG" | "rg" => op.nums::<3>().map(|v| v.to_vec()),
+        "G" | "g" => op.nums::<1>().map(|v| v.to_vec()),
+        "K" | "k" => op.nums::<4>().map(|v| v.to_vec()),
+        _ => None,
+    };
+    let value = match numbers {
+        Some(values) => format!("{name}({})", values.iter().map(|v| format!("{v:.4}")).collect::<Vec<_>>().join(", ")),
+        None => format!("{name}{:?}", op.operands),
+    };
+    bounded_preview(value, 160)
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -195,9 +258,21 @@ struct Walker<'a> {
     seen: HashSet<ObjRef>,
     bytes: usize,
     streams: usize,
+    path_commands: usize,
+    form_path: Vec<String>,
 }
 impl Walker<'_> {
-    fn walk(&mut self, object: &Object, resources: &Dict, initial: Matrix, depth: usize) -> Result<()> {
+    fn command(&mut self, path: &mut Geometry, name: impl Into<String>) -> bool {
+        if self.path_commands >= MAX_PATH_COMMANDS {
+            self.geometry.truncated = true;
+            return false;
+        }
+        self.path_commands += 1;
+        path.commands.push(name.into());
+        true
+    }
+
+    fn walk(&mut self, object: &Object, resources: &Dict, initial: Matrix, style: PaintStyle, depth: usize) -> Result<()> {
         if depth >= 32 || self.streams >= 4096 || self.geometry.truncated {
             self.geometry.truncated = true;
             return Ok(());
@@ -225,7 +300,7 @@ impl Walker<'_> {
                     }
                 }
             }
-            return self.ops(&joined, resources, initial, depth);
+            return self.ops(&joined, resources, initial, style, depth);
         }
         let Object::Stream(stream) = o.as_ref() else { return Ok(()) };
         let remaining = MAX_BYTES.saturating_sub(self.bytes);
@@ -234,7 +309,7 @@ impl Walker<'_> {
             return Ok(());
         }
         match stream.decoded_within(remaining) {
-            Ok(data) => self.ops(&data, resources, initial, depth),
+            Ok(data) => self.ops(&data, resources, initial, style, depth),
             Err(_) => {
                 self.decode_failed(remaining);
                 Ok(())
@@ -247,11 +322,11 @@ impl Walker<'_> {
         self.geometry.unreadable = self.geometry.unreadable.saturating_add(1);
         self.bytes = self.bytes.saturating_add(remaining);
     }
-    fn ops(&mut self, data: &[u8], resources: &Dict, initial: Matrix, depth: usize) -> Result<()> {
+    fn ops(&mut self, data: &[u8], resources: &Dict, initial: Matrix, mut style: PaintStyle, depth: usize) -> Result<()> {
         self.bytes = self.bytes.saturating_add(data.len());
         self.streams = self.streams.saturating_add(1);
         let mut matrix = initial;
-        let mut stack = Vec::new();
+        let mut stack: Vec<(Matrix, PaintStyle)> = Vec::new();
         let mut start = None;
         let mut current = None;
         let mut closures = Vec::new();
@@ -262,7 +337,7 @@ impl Walker<'_> {
             let (x, y) = m.apply(x, y);
             [x, y]
         };
-        for op in parse(data).ops {
+        for op in ops(data) {
             if self.geometry.segments.len().saturating_add(path.segments.len()) >= MAX_SEGMENTS
                 || self.geometry.targets().saturating_add(path.targets()) >= MAX_TARGETS
             {
@@ -272,7 +347,7 @@ impl Walker<'_> {
             match String::from_utf8_lossy(&op.op).as_ref() {
                 "q" => {
                     if stack.len() < 256 {
-                        stack.push(matrix);
+                        stack.push((matrix, style.clone()));
                     } else {
                         // Later transforms can't be tracked reliably; keep what was found.
                         self.geometry.truncated = true;
@@ -280,15 +355,27 @@ impl Walker<'_> {
                     }
                 }
                 "Q" => {
-                    matrix = stack.pop().unwrap_or(initial);
+                    if let Some((saved_matrix, saved_style)) = stack.pop() {
+                        matrix = saved_matrix;
+                        style = saved_style;
+                    } else {
+                        matrix = initial;
+                    }
                 }
                 "cm" => {
                     if let Some(m) = Matrix::from_operands(&op.operands) {
                         matrix = m.then(&matrix);
                     }
                 }
+                "RG" | "G" | "K" | "SC" | "SCN" => style.stroke_color = Some(colour_description(&op)),
+                "rg" | "g" | "k" | "sc" | "scn" => style.fill_color = Some(colour_description(&op)),
+                "w" => style.line_width = op.operands.last().and_then(Object::as_f64),
+                "J" => style.line_cap = op.operands.last().and_then(Object::as_int),
+                "j" => style.line_join = op.operands.last().and_then(Object::as_int),
+                "d" => style.dash_pattern = Some(bounded_preview(format!("{:?}", op.operands), 160)),
                 "m" => {
                     if let Some([x, y]) = op.nums::<2>() {
+                        if !self.command(&mut path, "m") { break; }
                         if !remember_close(&mut closures, current, start) {
                             self.geometry.truncated = true;
                             break;
@@ -300,6 +387,7 @@ impl Walker<'_> {
                 }
                 "l" => {
                     if let (Some(a), Some([x, y])) = (current, op.nums::<2>()) {
+                        if !self.command(&mut path, "l") { break; }
                         let b = point(matrix, x, y);
                         path.edge(a, b);
                         current = Some(b);
@@ -307,6 +395,7 @@ impl Walker<'_> {
                 }
                 "c" | "v" | "y" => {
                     if let Some(a) = current {
+                        if !self.command(&mut path, String::from_utf8_lossy(&op.op).into_owned()) { break; }
                         let curve = match String::from_utf8_lossy(&op.op).as_ref() {
                             "c" => op
                                 .nums::<6>()
@@ -331,12 +420,14 @@ impl Walker<'_> {
                 }
                 "h" => {
                     if let (Some(a), Some(b)) = (current, start) {
+                        if !self.command(&mut path, "h") { break; }
                         path.edge(a, b);
                         current = Some(b);
                     }
                 }
                 "re" => {
                     if let Some([x, y, w, h]) = op.nums::<4>() {
+                        if !self.command(&mut path, "re") { break; }
                         if !remember_close(&mut closures, current, start) {
                             self.geometry.truncated = true;
                             break;
@@ -375,7 +466,43 @@ impl Walker<'_> {
                     {
                         path.edge(a, b);
                     }
-                    self.geometry.segments.append(&mut path.segments);
+                    let path_segments = std::mem::take(&mut path.segments);
+                    let path_commands = std::mem::take(&mut path.commands);
+                    if !path_segments.is_empty() {
+                        let mut rect = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+                        for [a, b] in &path_segments {
+                            for p in [a, b] {
+                                rect[0] = rect[0].min(p[0]);
+                                rect[1] = rect[1].min(p[1]);
+                                rect[2] = rect[2].max(p[0]);
+                                rect[3] = rect[3].max(p[1]);
+                            }
+                        }
+                        let fill = matches!(paint.as_ref(), "f" | "F" | "f*" | "B" | "B*" | "b" | "b*");
+                        let stroke = matches!(paint.as_ref(), "S" | "s" | "B" | "B*" | "b" | "b*");
+                        let paint_operator = paint.into_owned();
+                        let fill_rule = fill.then(|| if paint_operator.ends_with('*') { "even-odd".into() } else { "nonzero".into() });
+                        if self.geometry.paths.len() < MAX_PATHS {
+                            self.geometry.paths.push(VectorPath {
+                                segments: path_segments.clone(),
+                                rect,
+                                commands: path_commands,
+                                paint_operator,
+                                fill_rule,
+                                stroke_color: stroke.then(|| style.stroke_color.clone()).flatten(),
+                                fill_color: fill.then(|| style.fill_color.clone()).flatten(),
+                                line_width: stroke.then_some(style.line_width).flatten(),
+                                line_cap: stroke.then_some(style.line_cap).flatten(),
+                                line_join: stroke.then_some(style.line_join).flatten(),
+                                dash_pattern: stroke.then(|| style.dash_pattern.clone()).flatten(),
+                                form_depth: depth,
+                                form_path: self.form_path.clone(),
+                            });
+                        } else {
+                            self.geometry.truncated = true;
+                        }
+                        self.geometry.segments.extend(path_segments);
+                    }
                     self.geometry.endpoints.append(&mut path.endpoints);
                     self.geometry.midpoints.append(&mut path.midpoints);
                     self.geometry.truncated |= path.truncated;
@@ -418,10 +545,14 @@ impl Walker<'_> {
                                 if let Some(r) = r {
                                     self.seen.insert(r);
                                 }
-                                self.walk(o, res, m, depth + 1)?;
+                                let resource_name = bounded_preview(String::from_utf8_lossy(name).into_owned(), 128);
+                                self.form_path.push(resource_name);
+                                let nested = self.walk(o, res, m, style.clone(), depth + 1);
+                                self.form_path.pop();
                                 if let Some(r) = r {
                                     self.seen.remove(&r);
                                 }
+                                nested?;
                             }
                         }
                     }
@@ -443,10 +574,10 @@ pub fn geometry(doc: &Document, page_index: usize) -> Result<Geometry> {
     let resources = p.dict.get(b"Resources").map(|o| doc.resolve(o));
     let empty = Dict::new();
     let resources = resources.as_ref().and_then(|o| o.as_dict()).unwrap_or(&empty);
-    let mut walker = Walker { doc, geometry: Geometry::default(), seen: HashSet::new(), bytes: 0, streams: 0 };
+    let mut walker = Walker { doc, geometry: Geometry::default(), seen: HashSet::new(), bytes: 0, streams: 0, path_commands: 0, form_path: Vec::new() };
     // Extraction is lenient: limits and unreadable streams are reported in the geometry.
     if let Some(contents) = p.dict.get(b"Contents") {
-        walker.walk(contents, resources, Matrix::IDENTITY, 0)?;
+        walker.walk(contents, resources, Matrix::IDENTITY, PaintStyle::default(), 0)?;
     }
     Ok(walker.geometry)
 }

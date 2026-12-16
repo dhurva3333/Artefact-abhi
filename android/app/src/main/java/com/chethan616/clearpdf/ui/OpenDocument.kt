@@ -9,6 +9,11 @@ import com.chethan616.clearpdf.core.DocumentInfo
 import com.chethan616.clearpdf.core.DocumentKind
 import com.chethan616.clearpdf.engine.Engine
 import com.chethan616.clearpdf.ui.viewer.LinkFlash
+import com.chethan616.clearpdf.ui.viewer.InspectorImage
+import com.chethan616.clearpdf.ui.viewer.InspectorSelection
+import com.chethan616.clearpdf.ui.viewer.InspectorVectorPath
+import com.chethan616.clearpdf.ui.viewer.InspectorOperator
+
 import com.chethan616.clearpdf.ui.viewer.PageImages
 import com.chethan616.clearpdf.ui.viewer.PageSize
 import com.chethan616.clearpdf.ui.viewer.SearchState
@@ -17,6 +22,20 @@ import com.chethan616.clearpdf.ui.viewer.ViewerController
 import com.chethan616.clearpdf.ui.viewer.ViewerState
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
+
+/** A source reference returned by the engine's generation-scoped editable-object inventory. */
+data class InspectorObjectReference(
+    val kind: String,
+    val index: Int,
+    val type: String,
+    val rect: FloatArray,
+    val text: String?,
+)
+
+data class InspectorObjectList(
+    val generation: Long,
+    val objects: List<InspectorObjectReference>,
+)
 
 /**
  * A document open in the viewer: the engine's id for it, what the engine says about it, where it
@@ -51,6 +70,24 @@ class OpenDocument(
     /** Each page's paragraphs (0-based page), read when Edit PDF shows the page. */
     val paragraphs = androidx.compose.runtime.mutableStateMapOf<Int, List<com.chethan616.clearpdf.ui.viewer.Paragraph>>()
     internal var paragraphsGen = -1L
+
+    /** Raster images and grouped Form artwork on each page, loaded on demand by the inspector. */
+    val inspectorImages = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorImage>>()
+
+    /** Flattened vector geometry segments, including supported nested Form content. */
+    val inspectorPaths = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorVectorPath>>()
+
+    /** Unified engine object references, valid only for the reported document generation. */
+    val inspectorObjects = androidx.compose.runtime.mutableStateMapOf<Int, InspectorObjectList>()
+
+    /** Read-only content-stream operator diagnostics, separate from visible page objects. */
+    val inspectorOperators = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorOperator>>()
+
+    /** Per-page inventory errors, so a failed engine call is not presented as an empty page. */
+    val inspectorErrors = androidx.compose.runtime.mutableStateMapOf<Int, String>()
+
+    /** The read-only inspector's current page-element selection, drawn over the page. */
+    var inspectorSelection by mutableStateOf<InspectorSelection?>(null)
 
     var readingMode by mutableStateOf(false)
     var readingTextSize by androidx.compose.runtime.mutableFloatStateOf(17f)
@@ -108,9 +145,18 @@ class OpenDocument(
 
     /** The engine's view of the document changed (an edit, undo, save): refresh what follows from it. */
     fun update(newInfo: DocumentInfo) {
+        val contentChanged = newInfo.generation != info.generation
         val pagesChanged = newInfo.pages.size != info.pages.size ||
             newInfo.pages.zip(info.pages).any { (a, b) -> a.width != b.width || a.height != b.height }
         info = newInfo
+        if (contentChanged) {
+            inspectorImages.clear()
+            inspectorPaths.clear()
+            inspectorOperators.clear()
+            inspectorObjects.clear()
+            inspectorErrors.clear()
+            inspectorSelection = null
+        }
         if (pagesChanged) viewer.pages = newInfo.pages.map { PageSize(it.width, it.height) }
         selection.clear()
     }
