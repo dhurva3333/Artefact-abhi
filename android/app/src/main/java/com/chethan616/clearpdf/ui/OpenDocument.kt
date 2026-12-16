@@ -14,6 +14,15 @@ import com.chethan616.clearpdf.ui.viewer.InspectorSelection
 import com.chethan616.clearpdf.ui.viewer.InspectorVectorPath
 import com.chethan616.clearpdf.ui.viewer.InspectorOperator
 
+import com.chethan616.clearpdf.ui.viewer.PageImages
+import com.chethan616.clearpdf.ui.viewer.PageSize
+import com.chethan616.clearpdf.ui.viewer.SearchState
+import com.chethan616.clearpdf.ui.viewer.TextSelectionState
+import com.chethan616.clearpdf.ui.viewer.ViewerController
+import com.chethan616.clearpdf.ui.viewer.ViewerState
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+
 /** A source reference returned by the engine's generation-scoped editable-object inventory. */
 data class InspectorObjectReference(
     val kind: String,
@@ -27,14 +36,6 @@ data class InspectorObjectList(
     val generation: Long,
     val objects: List<InspectorObjectReference>,
 )
-import com.chethan616.clearpdf.ui.viewer.PageImages
-import com.chethan616.clearpdf.ui.viewer.PageSize
-import com.chethan616.clearpdf.ui.viewer.SearchState
-import com.chethan616.clearpdf.ui.viewer.TextSelectionState
-import com.chethan616.clearpdf.ui.viewer.ViewerController
-import com.chethan616.clearpdf.ui.viewer.ViewerState
-import java.io.File
-import kotlinx.coroutines.CoroutineScope
 
 /**
  * A document open in the viewer: the engine's id for it, what the engine says about it, where it
