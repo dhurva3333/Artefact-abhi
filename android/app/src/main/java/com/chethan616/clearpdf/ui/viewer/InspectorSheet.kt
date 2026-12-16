@@ -16,6 +16,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.ui.res.stringResource
 import com.chethan616.clearpdf.R
 import androidx.compose.runtime.Composable
@@ -227,28 +228,74 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                     items(editableObjects, key = { "editable-$generation-${it.kind}-${it.index}" }) { obj ->
                         val objectId = "${doc.id}:$generation:$page:editable:${obj.kind}:${obj.index}"
                         val rect = obj.rect
+                        val objectGeneration = doc.inspectorObjects[page]?.generation ?: generation
                         val position = stringResource(
                             R.string.inspector_position,
                             rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1],
                         )
-                        InspectorRow(
-                            icon = when (obj.kind) {
-                                "text" -> LucideIcons.FileText
-                                "image" -> LucideIcons.Images
-                                else -> LucideIcons.Shapes
-                            },
-                            title = obj.text?.replace('\n', ' ')?.takeIf { it.isNotBlank() }
-                                ?: "${obj.type.replaceFirstChar { it.uppercase() }} · ${obj.kind} #${obj.index}",
-                            detail = "${obj.kind} reference #${obj.index} · $position",
-                            selected = selected?.objectId == objectId,
-                            onClick = {
-                                doc.inspectorSelection = InspectorSelection(
-                                    page, "editable-object", obj.index, rect.copyOf(), objectId,
+                        Column {
+                            InspectorRow(
+                                icon = when (obj.kind) {
+                                    "text" -> LucideIcons.FileText
+                                    "image" -> LucideIcons.Images
+                                    else -> LucideIcons.Shapes
+                                },
+                                title = obj.text?.replace('\n', ' ')?.takeIf { it.isNotBlank() }
+                                    ?: "${obj.type.replaceFirstChar { it.uppercase() }} · ${obj.kind} #${obj.index}",
+                                detail = "${obj.kind} reference #${obj.index} · $position",
+                                selected = selected?.objectId == objectId,
+                                onClick = {
+                                    doc.inspectorSelection = InspectorSelection(
+                                        page, "editable-object", obj.index, rect.copyOf(), objectId,
+                                    )
+                                },
+                            )
+                            if (selected?.objectId == objectId) {
+                                Text(
+                                    "Move selected object · 10 pt",
+                                    style = ClearType.Caption,
+                                    color = clear.inkSoft,
+                                    modifier = Modifier.padding(start = 56.dp, top = 2.dp),
                                 )
-                                doc.viewer.goToPage(page, (rect[1] - 72f).coerceAtLeast(0f))
-                                ctl.sheet = ViewerSheet.None
-                            },
-                        )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(start = 48.dp, end = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    TextButton(onClick = {
+                                        vm.runTool(doc, "object_move", mapOf(
+                                            "page" to page + 1,
+                                            "objects" to listOf(mapOf("kind" to obj.kind, "index" to obj.index)),
+                                            "offset" to listOf(-10.0, 0.0),
+                                            "generation" to objectGeneration,
+                                        ))
+                                    }) { Text("← 10") }
+                                    TextButton(onClick = {
+                                        vm.runTool(doc, "object_move", mapOf(
+                                            "page" to page + 1,
+                                            "objects" to listOf(mapOf("kind" to obj.kind, "index" to obj.index)),
+                                            "offset" to listOf(10.0, 0.0),
+                                            "generation" to objectGeneration,
+                                        ))
+                                    }) { Text("→ 10") }
+                                    TextButton(onClick = {
+                                        vm.runTool(doc, "object_move", mapOf(
+                                            "page" to page + 1,
+                                            "objects" to listOf(mapOf("kind" to obj.kind, "index" to obj.index)),
+                                            "offset" to listOf(0.0, -10.0),
+                                            "generation" to objectGeneration,
+                                        ))
+                                    }) { Text("↑ 10") }
+                                    TextButton(onClick = {
+                                        vm.runTool(doc, "object_move", mapOf(
+                                            "page" to page + 1,
+                                            "objects" to listOf(mapOf("kind" to obj.kind, "index" to obj.index)),
+                                            "offset" to listOf(0.0, 10.0),
+                                            "generation" to objectGeneration,
+                                        ))
+                                    }) { Text("↓ 10") }
+                                }
+                            }
+                        }
                     }
                 }
                 if (entries.isNotEmpty()) {
