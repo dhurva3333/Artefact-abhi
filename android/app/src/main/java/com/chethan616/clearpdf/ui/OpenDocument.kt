@@ -13,6 +13,20 @@ import com.chethan616.clearpdf.ui.viewer.InspectorImage
 import com.chethan616.clearpdf.ui.viewer.InspectorSelection
 import com.chethan616.clearpdf.ui.viewer.InspectorVectorPath
 import com.chethan616.clearpdf.ui.viewer.InspectorOperator
+
+/** A source reference returned by the engine's generation-scoped editable-object inventory. */
+data class InspectorObjectReference(
+    val kind: String,
+    val index: Int,
+    val type: String,
+    val rect: FloatArray,
+    val text: String?,
+)
+
+data class InspectorObjectList(
+    val generation: Long,
+    val objects: List<InspectorObjectReference>,
+)
 import com.chethan616.clearpdf.ui.viewer.PageImages
 import com.chethan616.clearpdf.ui.viewer.PageSize
 import com.chethan616.clearpdf.ui.viewer.SearchState
@@ -61,6 +75,9 @@ class OpenDocument(
 
     /** Flattened vector geometry segments, including supported nested Form content. */
     val inspectorPaths = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorVectorPath>>()
+
+    /** Unified engine object references, valid only for the reported document generation. */
+    val inspectorObjects = androidx.compose.runtime.mutableStateMapOf<Int, InspectorObjectList>()
 
     /** Read-only content-stream operator diagnostics, separate from visible page objects. */
     val inspectorOperators = androidx.compose.runtime.mutableStateMapOf<Int, List<InspectorOperator>>()
@@ -135,6 +152,7 @@ class OpenDocument(
             inspectorImages.clear()
             inspectorPaths.clear()
             inspectorOperators.clear()
+            inspectorObjects.clear()
             inspectorErrors.clear()
             inspectorSelection = null
         }

@@ -2056,13 +2056,48 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val inventoryMissing = !doc.paragraphs.containsKey(page) ||
             !doc.inspectorImages.containsKey(page) ||
             !doc.inspectorPaths.containsKey(page) ||
-            !doc.inspectorOperators.containsKey(page)
+            !doc.inspectorOperators.containsKey(page) ||
+            !doc.inspectorObjects.containsKey(page)
         if (inventoryMissing) doc.inspectorErrors.remove(page)
         loadParagraphs(doc, page)
         if (document !== doc) return
         val generation = doc.info.generation.toLong()
         val errors = mutableListOf<String>()
         if (!doc.paragraphs.containsKey(page)) errors += "Text inventory could not be loaded."
+        if (!doc.inspectorObjects.containsKey(page)) {
+            val result = runCatching {
+                eng.tool("object_list", mapOf("doc" to doc.id, "page" to page + 1))
+            }.getOrNull()
+            if (document !== doc || doc.info.generation.toLong() != generation) return
+            if (result == null) {
+                errors += "Unified editable-object inventory could not be loaded."
+            } else {
+                val listedGeneration = result.optLong("generation", -1L)
+                val arr = result.optJSONArray("objects")
+                if (listedGeneration != generation || arr == null) {
+                    errors += "The editable-object inventory was stale or returned an unexpected response."
+                } else {
+                    val objects = (0 until arr.length()).mapNotNull { index ->
+                        val item = arr.optJSONObject(index) ?: return@mapNotNull null
+                        val rectJson = item.optJSONArray("rect") ?: return@mapNotNull null
+                        if (rectJson.length() < 4) return@mapNotNull null
+                        val rect = FloatArray(4) { k -> rectJson.optDouble(k, Double.NaN).toFloat() }
+                        if (!rect.isValidInspectorRect()) return@mapNotNull null
+                        val kind = item.optString("kind").takeIf { it in setOf("added", "text", "image") }
+                            ?: return@mapNotNull null
+                        val objectIndex = item.optInt("index", -1).takeIf { it > 0 } ?: return@mapNotNull null
+                        InspectorObjectReference(
+                            kind = kind,
+                            index = objectIndex,
+                            type = item.optString("type", kind).ifBlank { kind },
+                            rect = rect,
+                            text = item.optString("text").takeIf { it.isNotBlank() && it != "null" },
+                        )
+                    }
+                    doc.inspectorObjects[page] = InspectorObjectList(listedGeneration, objects)
+                }
+            }
+        }
         if (!doc.inspectorImages.containsKey(page)) {
             val result = runCatching {
                 eng.tool("page_images", mapOf("doc" to doc.id, "page" to page + 1))

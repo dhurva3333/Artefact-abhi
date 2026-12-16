@@ -135,6 +135,7 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
     val images = doc.inspectorImages[page].orEmpty().filter { it.rect.isValidInspectorRect() }
     val vectors = doc.inspectorPaths[page].orEmpty().filter { it.rect.isValidInspectorRect() }
     val operators = doc.inspectorOperators[page].orEmpty()
+    val editableObjects = doc.inspectorObjects[page]?.objects.orEmpty()
     val generation = doc.info.generation.toLong()
     val entries = buildList<InspectorItem> {
         paragraphs.forEach { add(InspectorItem.TextBlock(it, generation)) }
@@ -214,6 +215,37 @@ fun InspectorSheet(vm: AppViewModel, doc: OpenDocument) {
                                     selectedTextRect.copyOf(), objectId,
                                 )
                                 doc.viewer.goToPage(page, (selectedTextRect[1] - 72f).coerceAtLeast(0f))
+                                ctl.sheet = ViewerSheet.None
+                            },
+                        )
+                    }
+                }
+                if (editableObjects.isNotEmpty()) {
+                    item(key = "editable-object-tree-$generation") {
+                        InspectorSectionLabel("Editable object tree")
+                    }
+                    items(editableObjects, key = { "editable-$generation-${it.kind}-${it.index}" }) { obj ->
+                        val objectId = "${doc.id}:$generation:$page:editable:${obj.kind}:${obj.index}"
+                        val rect = obj.rect
+                        val position = stringResource(
+                            R.string.inspector_position,
+                            rect[0], rect[1], rect[2] - rect[0], rect[3] - rect[1],
+                        )
+                        InspectorRow(
+                            icon = when (obj.kind) {
+                                "text" -> LucideIcons.FileText
+                                "image" -> LucideIcons.Images
+                                else -> LucideIcons.Shapes
+                            },
+                            title = obj.text?.replace('\n', ' ')?.takeIf { it.isNotBlank() }
+                                ?: "${obj.type.replaceFirstChar { it.uppercase() }} · ${obj.kind} #${obj.index}",
+                            detail = "${obj.kind} reference #${obj.index} · $position",
+                            selected = selected?.objectId == objectId,
+                            onClick = {
+                                doc.inspectorSelection = InspectorSelection(
+                                    page, "editable-object", obj.index, rect.copyOf(), objectId,
+                                )
+                                doc.viewer.goToPage(page, (rect[1] - 72f).coerceAtLeast(0f))
                                 ctl.sheet = ViewerSheet.None
                             },
                         )
